@@ -8,3 +8,4 @@ dist
 .DS_Store
 *.log
 bun.lockb
+APPLICATION_GUIDE.md
