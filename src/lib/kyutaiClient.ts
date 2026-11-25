@@ -3,8 +3,48 @@ import type { EngineMode, NoteEvent, TranscribeResponse, VocalSlice } from './ty
 /**
  * Kyutai client: talks to the live backend (/api/muscriptor, /api/pocket-tts)
  * in 'live' mode, or falls back to fully local Web Audio DSP in 'local' mode.
- * No external audio files are ever required.
+ * No external audio files are ever required. If the backend is unreachable
+ * while in 'live' mode (network error, timeout, non-OK response), both calls
+ * degrade gracefully to the local implementation instead of throwing, so a
+ * shared static deploy never dead-ends.
  */
+
+/** Hard timeout for live backend requests (~10s). */
+const LIVE_TIMEOUT_MS = 10_000;
+
+/** fetch wrapper with an AbortController timeout so unreachable backends never hang the UI. */
+async function fetchLive(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Details of the most recent live->local fallback, for UI notifications. */
+export interface KyutaiFallback {
+  operation: 'transcribe' | 'chop';
+  reason: string;
+}
+
+let lastFallback: KyutaiFallback | null = null;
+
+/**
+ * Returns the most recent live->local fallback, or null when the last live
+ * call succeeded (or everything ran locally). Read this after awaiting
+ * transcribeHum/generateVocalChop to tell the user what happened.
+ */
+export function getLastKyutaiFallback(): KyutaiFallback | null {
+  return lastFallback;
+}
+
+function liveFailureReason(err: unknown, operation: string): string {
+  if (err instanceof DOMException && err.name === 'AbortError') return `${operation} timed out`;
+  if (err instanceof Error) return err.message || `${operation} unreachable`;
+  return `${operation} unreachable`;
+}
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 
@@ -137,21 +177,30 @@ async function transcribeLocal(blob: Blob, bpm: number): Promise<TranscribeRespo
 
 /**
  * Transcribe a hummed melody into NoteEvents.
- * live: POST /api/muscriptor (multipart audio + bpm). local: Web Audio autocorrelation.
+ * live: POST /api/muscriptor (multipart audio + bpm), falling back to the
+ * local autocorrelation DSP (source: 'local-fallback') when the backend is
+ * unreachable. local: Web Audio autocorrelation.
  */
 export async function transcribeHum(blob: Blob, mode: EngineMode, bpm: number): Promise<TranscribeResponse> {
   if (mode === 'live') {
-    const form = new FormData();
-    form.append('audio', blob, 'hum.webm');
-    form.append('bpm', String(bpm));
-    const res = await fetch('/api/muscriptor', { method: 'POST', body: form });
-    if (!res.ok) throw new Error(`muscriptor request failed: ${res.status}`);
-    const json = (await res.json()) as Partial<TranscribeResponse> & { notes?: NoteEvent[] };
-    return {
-      bpm: typeof json.bpm === 'number' ? json.bpm : bpm,
-      notes: Array.isArray(json.notes) ? json.notes : [],
-      source: 'live-api'
-    };
+    try {
+      const form = new FormData();
+      form.append('audio', blob, 'hum.webm');
+      form.append('bpm', String(bpm));
+      const res = await fetchLive('/api/muscriptor', { method: 'POST', body: form });
+      if (!res.ok) throw new Error(`muscriptor responded ${res.status}`);
+      const json = (await res.json()) as Partial<TranscribeResponse> & { notes?: NoteEvent[] };
+      lastFallback = null;
+      return {
+        bpm: typeof json.bpm === 'number' ? json.bpm : bpm,
+        notes: Array.isArray(json.notes) ? json.notes : [],
+        source: 'live-api'
+      };
+    } catch (err) {
+      lastFallback = { operation: 'transcribe', reason: liveFailureReason(err, 'muscriptor') };
+      const fallback = await transcribeLocal(blob, bpm);
+      return { ...fallback, source: 'local-fallback' };
+    }
   }
   return transcribeLocal(blob, bpm);
 }
@@ -326,10 +375,56 @@ function buildSlicesFromBuffer(buffer: AudioBuffer, metas: SliceMeta[] | undefin
   }));
 }
 
+/** Live-only TTS request; throws on network error, timeout, non-OK response or bad payload. */
+async function liveVocalChop(text: string, voicePreset: string): Promise<VocalSlice[]> {
+  const res = await fetchLive('/api/pocket-tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, voicePreset })
+  });
+  if (!res.ok) throw new Error(`pocket-tts responded ${res.status}`);
+  const contentType = res.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    const json = (await res.json()) as {
+      audio?: string;
+      audioBase64?: string;
+      slices?: SliceMeta[];
+    };
+    const audioB64 = json.audio ?? json.audioBase64;
+    if (typeof audioB64 === 'string' && audioB64.length > 0) {
+      const buffer = await decodeAudioData(base64ToArrayBuffer(audioB64));
+      return buildSlicesFromBuffer(buffer, Array.isArray(json.slices) ? json.slices : undefined, text);
+    }
+    if (Array.isArray(json.slices) && json.slices.every((s) => typeof s.audio === 'string')) {
+      const slices = json.slices as Array<SliceMeta & { audio: string }>;
+      const syllables = splitSyllables(text);
+      const out: VocalSlice[] = [];
+      for (let i = 0; i < 4; i++) {
+        const s = slices[i];
+        const buffer = await decodeAudioData(base64ToArrayBuffer(s.audio));
+        const startSec = i * 0.48;
+        out.push({
+          index: i,
+          label: s.label ?? syllables[i],
+          startSec,
+          endSec: startSec + buffer.duration,
+          buffer
+        });
+      }
+      return out;
+    }
+    throw new Error('pocket-tts response contained no audio');
+  }
+  const blob = await res.blob();
+  const buffer = await decodeBlob(blob);
+  return buildSlicesFromBuffer(buffer, undefined, text);
+}
+
 /**
  * Generate 4 vocal chop slices for the given phrase.
- * live: POST /api/pocket-tts (JSON in, audio or slice metadata out).
- * local: formant-synthesized 4-syllable AudioBuffers, zero audio files.
+ * live: POST /api/pocket-tts (JSON in, audio or slice metadata out), falling
+ * back to the local formant synth when the backend is unreachable. local:
+ * formant-synthesized 4-syllable AudioBuffers, zero audio files.
  */
 export async function generateVocalChop(
   text: string,
@@ -337,47 +432,14 @@ export async function generateVocalChop(
   mode: EngineMode
 ): Promise<VocalSlice[]> {
   if (mode === 'live') {
-    const res = await fetch('/api/pocket-tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voicePreset })
-    });
-    if (!res.ok) throw new Error(`pocket-tts request failed: ${res.status}`);
-    const contentType = res.headers.get('content-type') ?? '';
-    if (contentType.includes('application/json')) {
-      const json = (await res.json()) as {
-        audio?: string;
-        audioBase64?: string;
-        slices?: SliceMeta[];
-      };
-      const audioB64 = json.audio ?? json.audioBase64;
-      if (typeof audioB64 === 'string' && audioB64.length > 0) {
-        const buffer = await decodeAudioData(base64ToArrayBuffer(audioB64));
-        return buildSlicesFromBuffer(buffer, Array.isArray(json.slices) ? json.slices : undefined, text);
-      }
-      if (Array.isArray(json.slices) && json.slices.every((s) => typeof s.audio === 'string')) {
-        const slices = json.slices as Array<SliceMeta & { audio: string }>;
-        const syllables = splitSyllables(text);
-        const out: VocalSlice[] = [];
-        for (let i = 0; i < 4; i++) {
-          const s = slices[i];
-          const buffer = await decodeAudioData(base64ToArrayBuffer(s.audio));
-          const startSec = i * 0.48;
-          out.push({
-            index: i,
-            label: s.label ?? syllables[i],
-            startSec,
-            endSec: startSec + buffer.duration,
-            buffer
-          });
-        }
-        return out;
-      }
-      throw new Error('pocket-tts response contained no audio');
+    try {
+      const slices = await liveVocalChop(text, voicePreset);
+      lastFallback = null;
+      return slices;
+    } catch (err) {
+      lastFallback = { operation: 'chop', reason: liveFailureReason(err, 'pocket-tts') };
+      return synthesizeSlices(text, voicePreset);
     }
-    const blob = await res.blob();
-    const buffer = await decodeBlob(blob);
-    return buildSlicesFromBuffer(buffer, undefined, text);
   }
   return synthesizeSlices(text, voicePreset);
 }

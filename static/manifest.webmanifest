@@ -1,0 +1,17 @@
+{
+  "name": "KT-01 // Kyutai Neural Sampler",
+  "short_name": "KT-01",
+  "description": "KT-01 — a neural sampler workstation by Kyutai with a 1-bit dithered OLED timeline, 4-stem synth engine, Mimi RVQ crush, and Pocket Vox chops.",
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#1C1C1E",
+  "background_color": "#1C1C1E",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

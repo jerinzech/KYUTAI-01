@@ -6,7 +6,7 @@
   import KeyboardDeck from '../lib/components/KeyboardDeck.svelte';
   import OledViewport from '../lib/components/OledViewport.svelte';
   import TopBar from '../lib/components/TopBar.svelte';
-  import { generateVocalChop, transcribeHum } from '../lib/kyutaiClient';
+  import { generateVocalChop, getLastKyutaiFallback, transcribeHum } from '../lib/kyutaiClient';
   import { createMicRecorder, type MicRecorder } from '../lib/micRecorder';
   import { midiToNoteName, PRESETS } from '../lib/presets';
   import type {
@@ -413,6 +413,7 @@
     try {
       const slices = await generateVocalChop(phrase, voicePreset, mode);
       if (seq !== voxGenSeq) return;
+      const fallback = mode === 'live' ? getLastKyutaiFallback() : null;
       vocalSlices = slices;
       if (audioReady && engine) {
         engine.setVocalSlices(slices);
@@ -429,7 +430,11 @@
         }
       }
       if (previewFirst) {
-        statusText = `VOX: ${slices.map((s) => s.label).join(' ').toUpperCase()}`;
+        statusText = fallback
+          ? 'POCKET VOX OFFLINE — LOCAL SYNTH USED'
+          : `VOX: ${slices.map((s) => s.label).join(' ').toUpperCase()}`;
+      } else if (fallback) {
+        statusText = 'POCKET VOX OFFLINE — LOCAL SYNTH USED';
       }
     } catch (err) {
       if (seq !== voxGenSeq) return;
@@ -533,10 +538,11 @@
         const current = patterns[activePresetId];
         const mergedNotes = mergeTranscribedNotes(current.notes, result.notes);
         applyActiveNotes(mergedNotes, true);
-        const tag = result.source === 'live-api' ? 'LIVE' : 'LOCAL';
+        const tag =
+          result.source === 'live-api' ? 'LIVE' : result.source === 'local-fallback' ? 'API OFFLINE — LOCAL' : 'LOCAL';
         statusText = `REC +${result.notes.length} NOTES (${tag})`;
       } else {
-        statusText = 'NO PITCH DETECTED';
+        statusText = result.source === 'local-fallback' ? 'API OFFLINE — NO NOTES' : 'NO PITCH DETECTED';
       }
     } catch (err) {
       if (runId !== recRunId) return;
@@ -579,7 +585,10 @@
 
   function handleToggleEngineMode(): void {
     engineMode = engineMode === 'local' ? 'live' : 'local';
-    statusText = engineMode === 'live' ? 'MODE: LIVE KYUTAI API' : 'MODE: LOCAL DSP';
+    statusText =
+      engineMode === 'live'
+        ? 'MODE: LIVE KYUTAI API (NEEDS SELF-HOSTED BACKEND)'
+        : 'MODE: LOCAL DSP (NO BACKEND NEEDED)';
   }
 
   function handleChangeParam(param: KnobParam, value: number): void {
@@ -1009,7 +1018,7 @@
             handleClearStem();
           }}
         >
-          CLR {selectedStem.toUpperCase()}
+          CLR<span class="clr-stem">&nbsp;{selectedStem.toUpperCase()}</span>
         </button>
         <button
           type="button"
@@ -1239,6 +1248,57 @@
 
   @media (max-width: 1220px) {
     .strip-hint {
+      display: none;
+    }
+  }
+
+  /* Narrow layouts: reflow the strip into two rows instead of letting
+     .strip-mid collapse and overlap its neighbours. Desktop (>=1220px)
+     stays pixel-identical — these rules only apply below 900px. */
+  @media (max-width: 900px) {
+    .timeline-strip {
+      flex-wrap: wrap;
+      align-content: center;
+      height: auto;
+      min-height: 32px;
+      gap: 5px 10px;
+      padding: 3px 10px;
+    }
+
+    /* Row 2: TRACK selector + OVERDUB on their own full-width row. */
+    .strip-mid {
+      order: 1;
+      flex: 1 1 100%;
+      justify-content: space-between;
+    }
+
+    .strip-group {
+      gap: 5px;
+    }
+
+    .micro-pill,
+    .micro-toggle,
+    .micro-btn {
+      padding: 0 6px;
+    }
+  }
+
+  /* Phone widths down to ~360px: tighten pill padding and drop the CLR
+     stem suffix so LOOP and UNDO/CLR/RESET share the first row.
+     Anything that still does not fit wraps — never overlaps. */
+  @media (max-width: 480px) {
+    .timeline-strip {
+      gap: 5px 8px;
+      padding: 3px 8px;
+    }
+
+    .micro-pill,
+    .micro-toggle,
+    .micro-btn {
+      padding: 0 4px;
+    }
+
+    .clr-stem {
       display: none;
     }
   }

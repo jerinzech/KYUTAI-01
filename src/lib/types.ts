@@ -75,9 +75,9 @@ export interface TelemetrySnapshot {
   loopEndStep: number;
 }
 
-/** Response from the transcription endpoint or local autocorrelation fallback. */
+/** Response from the transcription endpoint, local autocorrelation, or live->local fallback. */
 export interface TranscribeResponse {
   bpm: number;
   notes: NoteEvent[];
-  source: 'live-api' | 'local-autocorr';
+  source: 'live-api' | 'local-autocorr' | 'local-fallback';
 }

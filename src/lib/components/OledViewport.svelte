@@ -1189,11 +1189,25 @@
       }
 
       const codeText = (presetCode || 'KT-01').toUpperCase();
+      // Header row budget: the preset code (left-anchored) and the step readout /
+      // hint (right-anchored) share the row between iconX+12 and splitX-padR.
+      // At narrow widths the two Math.max floors (80 / 140) could make their
+      // squeeze boxes overlap, so scale both limits down proportionally when
+      // they exceed the row. Desktop values are untouched (fit = 1 there means
+      // the limits stay at their previous desktop figures and only bind as before).
+      const codeX = iconX + 12;
+      const rightX = splitX - padR;
+      const headerAvail = Math.max(24, rightX - codeX - 12);
+      const wantCodeW = Math.max(80, rightX - codeX - 210);
+      const wantRightW = Math.max(140, splitX * 0.52);
+      const headerFit = Math.min(1, headerAvail / (wantCodeW + wantRightW));
+      const codeMaxW = Math.max(12, wantCodeW * headerFit);
+      const rightMaxW = Math.max(12, wantRightW * headerFit);
       t.font = `700 ${compact ? 10 : 11}px ${FONT_STACK}`;
       t.textAlign = 'left';
       t.textBaseline = 'middle';
       t.fillStyle = '#ffffff';
-      t.fillText(codeText, iconX + 12, iconY + 0.5, Math.max(80, splitX - padR - (iconX + 12) - 210));
+      t.fillText(codeText, codeX, iconY + 0.5, codeMaxW);
 
       const curStepDisp = String(Math.floor(smoothStep) + 1).padStart(2, '0');
       const rightHeaderTxt =
@@ -1203,7 +1217,7 @@
       t.font = `600 ${compact ? 9 : 9.5}px ${FONT_STACK}`;
       t.fillStyle = '#ffffff';
       t.textAlign = 'right';
-      t.fillText(rightHeaderTxt, splitX - padR, iconY + 0.5, Math.max(140, splitX * 0.52));
+      t.fillText(rightHeaderTxt, rightX, iconY + 0.5, rightMaxW);
 
       // ------------------------------------------------------------------
       // 2) Interactive Bar & Beat Ruler (BAR 1..4 + Active Loop Region)
@@ -1982,7 +1996,10 @@
       const padL = 8;
       const padR = 8;
       const sx = sideX + padL;
-      const sw = Math.max(100, W - sx - padR);
+      // Width-aware: the sidebar box must stay inside the buffer (sx + sw <= W - padR).
+      // The old 100px floor pushed it 16px past the right edge on 320px buffers;
+      // at desktop widths (avail >= 100) sw keeps its exact previous value.
+      const sw = Math.max(0, W - sx - padR);
       const compact = sw < 195 || H < 215;
 
       // ------------------------------------------------------------------
