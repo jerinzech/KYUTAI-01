@@ -216,11 +216,9 @@
   }
 </script>
 
-<section class="deck kt-bevel-raised" aria-label="Zone D, keybed and vocal chops">
+<section class="deck" aria-label="Keybed and vocal chops">
   <div class="keyboard-area">
     <div class="deck-head">
-      <span class="micro-label">ZONE D // KEYBED</span>
-      <span class="range-label">C4 — C5</span>
       <div class="mode-switch" role="group" aria-label="Keyboard mode">
         <button
           type="button"
@@ -229,7 +227,7 @@
           aria-pressed={keyMode === 'synth'}
           onclick={() => setKeyMode('synth')}
         >
-          SYNTH
+          synth
         </button>
         <button
           type="button"
@@ -238,18 +236,42 @@
           aria-pressed={keyMode === 'chop'}
           onclick={() => setKeyMode('chop')}
         >
-          CHOP
+          chop
         </button>
       </div>
+      <span class="range-label">c4 – c5</span>
     </div>
 
     <div class="keybed" role="group" aria-label="13-key mini keyboard">
-      <div class="white-keys">
-        {#each whiteKeys as key}
+      <div class="keybed-inner">
+        <div class="white-keys">
+          {#each whiteKeys as key}
+            <button
+              type="button"
+              class="white-key"
+              class:active={activeNotes.has(key.note)}
+              aria-label={`${key.note}, keyboard ${key.legend}`}
+              aria-pressed={activeNotes.has(key.note)}
+              onpointerdown={(event) => handlePointerDown(event, key.note, key.midi)}
+              onpointerup={(event) => handlePointerUp(event, key.note)}
+              onpointercancel={() => releaseNote(key.note)}
+              onpointerleave={() => releaseNote(key.note)}
+              onkeydown={(event) => handleKeyButtonDown(event, key.note, key.midi)}
+              onkeyup={(event) => handleKeyButtonUp(event, key.note)}
+              onblur={() => releaseNote(key.note)}
+            >
+              <span class="note-name">{key.note}</span>
+              <span class="key-legend">{key.legend}</span>
+            </button>
+          {/each}
+        </div>
+
+        {#each blackKeys as key}
           <button
             type="button"
-            class="white-key"
+            class="black-key"
             class:active={activeNotes.has(key.note)}
+            style:left={`calc(${key.boundary * 12.5}% - 3.75%)`}
             aria-label={`${key.note}, keyboard ${key.legend}`}
             aria-pressed={activeNotes.has(key.note)}
             onpointerdown={(event) => handlePointerDown(event, key.note, key.midi)}
@@ -265,36 +287,10 @@
           </button>
         {/each}
       </div>
-
-      {#each blackKeys as key}
-        <button
-          type="button"
-          class="black-key"
-          class:active={activeNotes.has(key.note)}
-          style:left={`calc(${key.boundary * 12.5}% - 3.875%)`}
-          aria-label={`${key.note}, keyboard ${key.legend}`}
-          aria-pressed={activeNotes.has(key.note)}
-          onpointerdown={(event) => handlePointerDown(event, key.note, key.midi)}
-          onpointerup={(event) => handlePointerUp(event, key.note)}
-          onpointercancel={() => releaseNote(key.note)}
-          onpointerleave={() => releaseNote(key.note)}
-          onkeydown={(event) => handleKeyButtonDown(event, key.note, key.midi)}
-          onkeyup={(event) => handleKeyButtonUp(event, key.note)}
-          onblur={() => releaseNote(key.note)}
-        >
-          <span class="note-name">{key.note}</span>
-          <span class="key-legend">{key.legend}</span>
-        </button>
-      {/each}
     </div>
   </div>
 
   <div class="vox-area">
-    <div class="pads-head">
-      <span class="micro-label">VOCAL CHOPS</span>
-      <span class="hint">Z X C V</span>
-    </div>
-
     <div class="pads">
       {#each padKeys as padKey, index}
         <button
@@ -312,11 +308,7 @@
     </div>
 
     <form class="vox-form" aria-busy={isGeneratingVox} onsubmit={submitPhrase}>
-      <div class="vox-form-head">
-        <label class="vox-label" for="pocket-vox-input">POCKET VOX</label>
-        <span class="vox-meta" class:error={!!error}>{lcdStatus}</span>
-      </div>
-      <div class="lcd" class:generating={isGeneratingVox}>
+      <div class="vox-bar" class:generating={isGeneratingVox}>
         <span class="prompt" aria-hidden="true">&gt;</span>
         <input
           id="pocket-vox-input"
@@ -325,12 +317,13 @@
           maxlength="48"
           autocomplete="off"
           spellcheck="false"
-          placeholder="TWO TO FOUR WORDS"
+          placeholder="vox phrase (2-4 words)"
           aria-label="Pocket Vox phrase"
           oninput={() => (error = '')}
         />
-        <button type="submit" class="lcd-submit" disabled={isGeneratingVox} title="Generate vocal chops (Enter)">
-          GEN ↵
+        <span class="vox-status" class:error={!!error}>{lcdStatus}</span>
+        <button type="submit" class="gen-btn" disabled={isGeneratingVox} title="Generate vocal chops (Enter)">
+          gen
         </button>
       </div>
     </form>
@@ -340,15 +333,11 @@
 <style>
   .deck {
     display: grid;
-    grid-template-columns: minmax(0, 1.56fr) minmax(260px, 1fr);
-    gap: 12px;
-    padding: 8px 14px 10px;
-    border-radius: 4px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 48%),
-      var(--kt-aluminum);
-    color: var(--kt-charcoal);
-    font-family: var(--kt-font-mono);
+    grid-template-columns: minmax(0, 1.56fr) minmax(240px, 1fr);
+    gap: 18px;
+    padding-top: 2px;
+    color: var(--kt-ink);
+    font-family: var(--kt-font-sans);
   }
 
   .keyboard-area,
@@ -356,112 +345,83 @@
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
 
   .vox-area {
-    padding-left: 12px;
+    padding-left: 18px;
     border-left: 1px solid var(--kt-hairline);
-    box-shadow: inset 1px 0 0 var(--kt-edge-light);
     justify-content: space-between;
   }
 
-  .deck-head,
-  .pads-head,
-  .vox-form-head {
+  .deck-head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 8px;
   }
 
-  .micro-label,
-  .range-label,
-  .hint,
-  .vox-label,
-  .vox-meta {
-    font-size: 8.5px;
-    font-weight: 700;
+  .range-label {
+    color: var(--kt-muted);
+    font-size: 11.5px;
+    font-weight: 400;
     line-height: 1;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     white-space: nowrap;
   }
 
-  .micro-label,
-  .vox-label {
-    color: rgb(28 28 30 / 0.54);
-  }
-
-  .range-label,
-  .hint,
-  .vox-meta {
-    margin-left: auto;
-    overflow: hidden;
-    color: rgb(28 28 30 / 0.38);
-    font-size: 8px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-overflow: ellipsis;
-  }
-
-  .vox-meta.error {
-    color: var(--kt-signal);
-  }
-
   .mode-switch {
-    display: flex;
-    overflow: hidden;
-    border: 1px solid rgb(28 28 30 / 0.22);
-    border-radius: 3px;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark);
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--kt-well);
   }
 
   .mode-btn {
-    height: 22px;
-    padding: 0 9px;
+    height: 30px;
+    padding: 0 14px;
     border: 0;
-    border-right: 1px solid var(--kt-hairline);
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 58%),
-      var(--kt-aluminum);
-    color: rgb(28 28 30 / 0.6);
-    font-family: var(--kt-font-mono);
-    font-size: 9px;
-    font-weight: 700;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 12px;
+    font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.02em;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
-      background-color 140ms var(--kt-ease-out),
-      color 140ms var(--kt-ease-out);
-  }
-
-  .mode-btn:last-child {
-    border-right: 0;
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
   }
 
   .mode-btn.active {
-    background: var(--kt-charcoal);
+    background: var(--kt-ink);
     color: var(--kt-cream);
-    box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.5);
   }
 
+  /* Machined recessed keybed tray */
   .keybed {
     position: relative;
-    height: clamp(94px, 12.2dvh, 118px);
-    overflow: hidden;
-    border: 1px solid rgb(28 28 30 / 0.45);
-    border-radius: 3px;
-    background: var(--kt-charcoal);
-    box-shadow:
-      inset 0 3px 5px rgb(0 0 0 / 0.58),
-      0 1px 0 rgb(255 255 255 / 0.5);
+    height: clamp(116px, 15.5dvh, 144px);
+    padding: 6px;
+    border-radius: 10px;
+    background: #dcdad2;
+  }
+
+  /* Alignment layer: black keys position against the full unpadded width,
+     dead-center over the gaps between white keys. */
+  .keybed-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
   }
 
   .white-keys {
     display: flex;
+    gap: 4px;
     height: 100%;
   }
 
@@ -472,33 +432,25 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 2.5px;
+    gap: 4px;
     min-width: 0;
-    padding: 0 1px 7px;
+    padding: 0 1px 8px;
     border: 0;
-    border-right: 1px solid rgb(28 28 30 / 0.24);
-    border-radius: 0 0 2px 2px;
-    background: linear-gradient(180deg, #eceae4 0%, #fcfbf8 8%, var(--kt-cream) 74%, #e2dfd7 100%);
-    color: var(--kt-charcoal);
+    border-radius: 5px;
+    background: #f9f8f4;
+    color: var(--kt-ink);
     cursor: pointer;
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    box-shadow:
-      inset 0 1px 0 #fff,
-      inset 0 -3px 0 rgb(28 28 30 / 0.16);
-  }
-
-  .white-key:last-child {
-    border-right: 0;
+    box-shadow: 0 3px 0 #c9c6bd;
+    /* No transition: keybed hits must land with zero delay (keyboard + pointer). */
   }
 
   .white-key.active {
     transform: translateY(2px);
-    background: linear-gradient(180deg, #e7e4dc, #dbd8cf);
-    box-shadow:
-      inset 0 2px 4px rgb(28 28 30 / 0.28),
-      inset 0 -3px 0 var(--kt-signal);
+    box-shadow: 0 1px 0 #c9c6bd, inset 0 -4px 0 var(--kt-signal);
   }
 
   .black-key {
@@ -506,64 +458,67 @@
     top: 0;
     z-index: 2;
     display: flex;
-    width: 7.75%;
-    height: 57%;
+    width: 7.5%;
+    height: 58%;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
     gap: 2px;
-    padding: 0 1px 5px;
-    border: 1px solid rgb(0 0 0 / 0.78);
-    border-top: 0;
-    border-radius: 0 0 3px 3px;
-    background: linear-gradient(180deg, #2d2d30, var(--kt-charcoal) 58%, #0d0d0e);
+    padding: 0 1px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: #232326;
     color: var(--kt-cream);
     cursor: pointer;
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.14),
-      inset 0 -2px 0 rgb(255 255 255 / 0.06),
-      0 3px 4px rgb(0 0 0 / 0.48);
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 3px 4px rgb(0 0 0 / 0.24);
+    /* No transition: keybed hits must land with zero delay (keyboard + pointer). */
   }
 
   .black-key.active {
     transform: translateY(2px);
     box-shadow:
-      inset 0 2px 4px rgb(0 0 0 / 0.75),
-      inset 0 -2px 0 var(--kt-signal),
-      0 1px 1px rgb(0 0 0 / 0.45);
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      inset 0 -3.5px 0 var(--kt-signal),
+      0 1px 2px rgb(0 0 0 / 0.20);
   }
 
   .key-legend {
-    font-size: 10.5px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1;
     letter-spacing: 0.02em;
+    text-transform: lowercase;
   }
 
   .note-name {
-    font-size: 7.5px;
-    font-weight: 600;
+    font-size: 10px;
+    font-weight: 400;
     line-height: 1;
-    letter-spacing: 0.04em;
-    opacity: 0.48;
+    letter-spacing: 0.02em;
+    text-transform: lowercase;
+    color: var(--kt-muted);
   }
 
   .black-key .key-legend {
-    font-size: 9.5px;
+    font-size: 11.5px;
   }
 
   .black-key .note-name {
-    font-size: 6.5px;
-    opacity: 0.56;
+    font-size: 9px;
+    color: rgb(244 244 242 / 0.45);
   }
 
+  /* Chop pads */
   .pads {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
+    gap: 6px;
     flex: 1;
   }
 
@@ -572,98 +527,73 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 30px;
+    min-height: 46px;
     min-width: 0;
-    padding: 0 8px;
-    border: 1px solid var(--kt-hairline);
-    border-radius: 3px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.44), transparent 58%),
-      var(--kt-aluminum);
-    color: var(--kt-charcoal);
+    padding: 0 12px;
+    border: 1px solid #d4d1c9;
+    border-radius: 7px;
+    background: var(--kt-key);
+    color: var(--kt-ink);
     cursor: pointer;
     touch-action: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark),
-      0 1px 1.5px rgb(28 28 30 / 0.14);
-    transition:
-      background-color 110ms var(--kt-ease-out),
-      box-shadow 90ms var(--kt-ease-out);
+    box-shadow: 0 2px 0 #d0cdc5;
+    /* No transition: pad hits must land with zero delay. */
   }
 
   .chop-pad.active {
-    transform: translateY(1px);
-    border-color: rgb(28 28 30 / 0.52);
+    transform: translateY(1.5px);
+    border-color: var(--kt-signal);
     background: var(--kt-signal);
-    color: var(--kt-cream);
-    box-shadow:
-      inset 0 2px 3px rgb(28 28 30 / 0.32),
-      0 0 8px rgb(255 77 0 / 0.35);
+    color: #ffffff;
+    box-shadow: 0 0.5px 0 #c24000;
   }
 
   .pad-key {
     flex: none;
-    padding: 2px 4px;
+    padding: 1px 5px;
     border: 1px solid currentColor;
-    border-radius: 2px;
-    font-size: 8px;
-    font-weight: 700;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
     line-height: 1;
-    opacity: 0.62;
+    opacity: 0.55;
+    text-transform: lowercase;
   }
 
   .pad-label {
     min-width: 0;
     overflow: hidden;
-    font-size: 9.5px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.02em;
     text-align: right;
     text-overflow: ellipsis;
-    text-transform: uppercase;
     white-space: nowrap;
   }
 
+  /* Pocket Vox bar — clean dark matte pill */
   .vox-form {
     display: flex;
     flex-direction: column;
-    gap: 4px;
   }
 
-  .lcd {
+  .vox-bar {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 30px;
+    gap: 7px;
+    height: 40px;
     overflow: hidden;
-    padding: 0 4px 0 8px;
-    border: 1px solid rgb(28 28 30 / 0.65);
-    border-radius: 3px;
-    background: var(--kt-oled);
+    padding: 0 6px 0 12px;
+    border-radius: 8px;
+    background: #141416;
     color: var(--kt-phosphor);
-    box-shadow:
-      inset 0 1px 4px rgb(0 0 0 / 0.85),
-      0 1px 0 rgb(255 255 255 / 0.36);
   }
 
-  .lcd::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-      0deg,
-      rgb(228 241 232 / 0.045) 0 1px,
-      transparent 1px 3px
-    );
-    pointer-events: none;
-  }
-
-  .lcd.generating::before {
+  .vox-bar.generating::after {
     content: '';
     position: absolute;
     bottom: 0;
@@ -675,77 +605,98 @@
   }
 
   .prompt {
-    position: relative;
-    z-index: 1;
     flex: none;
-    font-size: 10.5px;
+    font-family: var(--kt-font-mono);
+    font-size: 13px;
     line-height: 1;
-    opacity: 0.72;
+    opacity: 0.55;
   }
 
-  .lcd input {
-    position: relative;
-    z-index: 1;
-    flex: 1;
+  .vox-bar input {
+    flex: 1 1 auto;
     min-width: 0;
     padding: 0;
     border: 0;
     outline: none;
     background: transparent;
-    color: inherit;
+    color: var(--kt-phosphor);
     font-family: var(--kt-font-mono);
-    font-size: 10.5px;
-    font-weight: 500;
+    font-size: 13px;
+    font-weight: 400;
     line-height: 1;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     caret-color: var(--kt-signal);
   }
 
-  .lcd input::placeholder {
-    color: rgb(228 241 232 / 0.3);
+  /* iOS Safari zooms the page when a focused input renders below 16px. */
+  @media (pointer: coarse) {
+    .vox-bar input {
+      font-size: 16px;
+    }
   }
 
-  .lcd-submit {
-    position: relative;
-    z-index: 1;
+  .vox-bar input::placeholder {
+    color: rgb(244 244 242 / 0.35);
+  }
+
+  /* Fixed footprint: word counts and status text never jitter the vox bar. */
+  .vox-status {
     flex: none;
-    height: 20px;
-    padding: 0 7px;
-    border: 1px solid rgb(228 241 232 / 0.32);
-    border-radius: 2px;
-    background: rgb(228 241 232 / 0.1);
+    min-width: 78px;
+    max-width: 96px;
+    overflow: hidden;
+    color: rgb(244 244 242 / 0.45);
+    font-family: var(--kt-font-mono);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: right;
+    text-overflow: ellipsis;
+    text-transform: lowercase;
+    white-space: nowrap;
+  }
+
+  .vox-status.error {
+    color: var(--kt-signal);
+  }
+
+  .gen-btn {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 4px;
+    background: #28282c;
     color: var(--kt-phosphor);
     font-family: var(--kt-font-mono);
-    font-size: 8.5px;
-    font-weight: 700;
+    font-size: 11.5px;
+    font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.04em;
     cursor: pointer;
-    transition:
-      background-color 120ms var(--kt-ease-out),
-      color 120ms var(--kt-ease-out);
+    transition: background-color 130ms var(--kt-ease-out);
   }
 
-  .lcd-submit:disabled {
-    opacity: 0.4;
+  .gen-btn:disabled {
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .mode-btn:not(.active):hover,
-    .chop-pad:not(.active):hover {
+    .mode-btn:not(.active):hover {
       background: var(--kt-cream);
-      color: var(--kt-charcoal);
+      color: var(--kt-ink);
     }
 
     .white-key:not(.active):hover {
-      background: linear-gradient(180deg, #f2f0ea 0%, #fff 10%, #f9f7f2 75%, #e8e5dd 100%);
+      background: #fdfcf9;
     }
 
-    .lcd-submit:not(:disabled):hover {
-      background: var(--kt-phosphor);
-      color: var(--kt-oled);
+    .chop-pad:not(.active):hover {
+      background: var(--kt-cream);
+    }
+
+    .gen-btn:not(:disabled):hover {
+      background: var(--kt-signal);
     }
   }
 
@@ -764,11 +715,10 @@
     }
 
     .vox-area {
-      padding-top: 8px;
+      padding-top: 12px;
       padding-left: 0;
       border-top: 1px solid var(--kt-hairline);
       border-left: 0;
-      box-shadow: inset 0 1px 0 var(--kt-edge-light);
     }
   }
 </style>

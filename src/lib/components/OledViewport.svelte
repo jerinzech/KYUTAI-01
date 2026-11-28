@@ -49,10 +49,10 @@
 
   const STEMS: readonly StemId[] = ['bass', 'keys', 'vox', 'perc'];
   const STEM_LABELS: Record<StemId, string> = {
-    bass: 'BASS',
-    keys: 'KEYS',
-    vox: 'VOX',
-    perc: 'PERC'
+    bass: 'bass',
+    keys: 'keys',
+    vox: 'vox',
+    perc: 'perc'
   };
 
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
@@ -75,6 +75,89 @@
     36: 3
   };
   const VOX_PAD_MIDIS = [60, 63, 65, 67] as const;
+
+  // ------------------------------------------------------------------
+  // TE OP-1 Field / OP-XY vector AMOLED palette on pure #000000
+  // ------------------------------------------------------------------
+  const TE_STEM: Record<StemId, string> = {
+    bass: '#4b96ff', // TE Blue
+    keys: '#34d399', // TE Mint
+    vox: '#f5a623', // TE Ochre
+    perc: '#ff5500' // TE Signal Orange
+  };
+  const C_GUIDE_STEP = '#141417';
+  const C_GUIDE_BEAT = '#18181d';
+  const C_BAR_DIV = '#242429';
+  const C_LANE_HAIR = '#16161a';
+  const C_TEXT_MUTED = '#767680'; // >= 4.5:1 on #000000
+  const C_TEXT_WHITE = '#ffffff';
+  const C_RAIL = '#222226';
+  const C_DOT_DIM = '#383840';
+  const C_LED_DIM = '#333338';
+  const C_TEXT_MUTED2 = '#484850';
+  const C_LIVE_GREEN = '#23a57d';
+  const C_SIGNAL = '#ff5500';
+  const C_RVQ_TRACK = '#121215';
+  const C_RVQ_CRUSHED = '#1e1e23';
+  const C_CRUSH_IDX = '#323238';
+  const C_SCOPE_AXIS = '#1a1a1f';
+  const C_HEX_BASE = '#52525c';
+  const C_MUTED_WIRE = '#383842';
+  const C_PROG_TRACK = '#16161a';
+  const C_DIM_LOOP = 'rgba(0,0,0,0.65)';
+  const C_REC_PILL = 'rgba(255,85,0,0.16)';
+  const C_REC_BLINK_DIM = 'rgba(255,85,0,0.3)';
+  const C_WAKE_END = 'rgba(255,255,255,0.14)';
+
+  const FONT_UI = "'Inter', -apple-system, sans-serif";
+  const FONT_MONO = "'JetBrains Mono', ui-monospace, monospace";
+
+  // Precomputed font strings (no per-frame template allocation)
+  const F_TITLE = `600 12.5px ${FONT_UI}`;
+  const F_READOUT = `600 12.5px ${FONT_MONO}`;
+  const F_TAG_UI = `600 11px ${FONT_UI}`;
+  const F_TAG_MONO = `600 11px ${FONT_MONO}`;
+  const F_HINT = `600 10px ${FONT_MONO}`;
+  const F_RULER_NUM = `600 11px ${FONT_UI}`;
+  const F_BADGE = `600 11.5px ${FONT_UI}`;
+  const F_SUBROW = `600 9px ${FONT_UI}`;
+  const F_SUBROW_BIG = `600 9.5px ${FONT_UI}`;
+  const F_NOTE_LBL = `700 9.5px ${FONT_MONO}`;
+  const F_NOTE_LBL_BIG = `700 10px ${FONT_MONO}`;
+  const F_SCOPE_HDR = `600 10.5px ${FONT_UI}`;
+  const F_RVQ_HDR = `600 10.5px ${FONT_UI}`;
+  const F_RVQ_COUNT = `600 11px ${FONT_MONO}`;
+  const F_LAYER_IDX = `600 10px ${FONT_MONO}`;
+  const F_FOOT_LBL = `600 10px ${FONT_UI}`;
+  const F_FOOT_VAL = `600 11px ${FONT_MONO}`;
+  const F_TAPE = `600 10.5px ${FONT_MONO}`;
+  const F_REC_PILL = `700 11.5px ${FONT_MONO}`;
+  const F_REC_TITLE = `600 12.5px ${FONT_UI}`;
+  const F_REC_STATUS = `600 10.5px ${FONT_UI}`;
+  const F_CAPTURE_LBL = `600 10px ${FONT_UI}`;
+  const F_CAPTURE_VAL = `600 11px ${FONT_MONO}`;
+
+  function hexToRgba(hex: string, alpha: number): string {
+    const v = hex.replace('#', '');
+    const r = parseInt(v.slice(0, 2), 16);
+    const g = parseInt(v.slice(2, 4), 16);
+    const b = parseInt(v.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  // Precomputed stem alpha tables (built once; zero per-frame string churn)
+  function stemAlphaTable(alpha: number): Record<StemId, string> {
+    const t = {} as Record<StemId, string>;
+    for (const s of STEMS) t[s] = hexToRgba(TE_STEM[s], alpha);
+    return t;
+  }
+  const ST_A07 = stemAlphaTable(0.07); // halo outer ring
+  const ST_A10 = stemAlphaTable(0.1); // muted tint / ghost preview fill
+  const ST_A12 = stemAlphaTable(0.12); // halo inner ring
+  const ST_A14 = stemAlphaTable(0.14); // ghost percussion tile
+  const ST_A28 = stemAlphaTable(0.28); // rest fill
+  const ST_A35 = stemAlphaTable(0.35); // ghost onset
+  const ST_A75 = stemAlphaTable(0.75); // ghost preview stroke
 
   function formatMidiName(midi: number): string {
     const m = Math.round(midi);
@@ -124,6 +207,46 @@
     return (note.note || formatMidiName(note.midi)).toUpperCase();
   }
 
+  function clamp(v: number, min: number, max: number): number {
+    return v < min ? min : v > max ? max : v;
+  }
+
+  function wrapStep(step: number): number {
+    const m = step % 64;
+    return m < 0 ? m + 64 : m;
+  }
+
+  /** Rounded-rect path helper (radius clamped to half extent). */
+  function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath();
+    g.moveTo(x + rad, y);
+    g.lineTo(x + w - rad, y);
+    g.arcTo(x + w, y, x + w, y + rad, rad);
+    g.lineTo(x + w, y + h - rad);
+    g.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+    g.lineTo(x + rad, y + h);
+    g.arcTo(x, y + h, x, y + h - rad, rad);
+    g.lineTo(x, y + rad);
+    g.arcTo(x, y, x + rad, y, rad);
+    g.closePath();
+  }
+
+  /** Rising zero-crossing index in the first half of the buffer (steady scope trigger). */
+  function findZeroCrossing(wf: Float32Array): number {
+    let peak = 0;
+    const half = Math.floor(wf.length * 0.5);
+    for (let i = 0; i < wf.length; i++) {
+      const av = Math.abs(wf[i]);
+      if (av > peak) peak = av;
+    }
+    if (peak <= 0.02 || half < 5) return 0;
+    for (let i = 1; i < half; i++) {
+      if (wf[i - 1] < 0 && wf[i] >= 0) return i;
+    }
+    return 0;
+  }
+
   interface SequencerLayout {
     splitX: number;
     compact: boolean;
@@ -133,6 +256,8 @@
     barRowH: number;
     headerH: number;
     gutterW: number;
+    pillX: number;
+    pillW: number;
     gridX: number;
     gridW: number;
     gridY: number;
@@ -144,19 +269,25 @@
   }
 
   function computeSequencerLayout(w: number, h: number): SequencerLayout {
-    const splitX = Math.round(w * 0.71);
-    const compact = splitX < 470 || h < 205;
-    const padL = compact ? 8 : 11;
+    const splitX = Math.round(w * 0.72);
+    const compact = splitX < 470 || h < 220;
+    // Doubled-chassis tall mode (380–460px): roomier header + wider lane gaps.
+    const tall = !compact && h >= 320;
+    const padL = compact ? 8 : 10;
     const padR = 10;
-    const topRowH = compact ? 18 : 21;
-    const barRowH = compact ? 16 : 19;
+    const topRowH = tall ? 28 : compact ? 22 : 26;
+    const barRowH = tall ? 22 : compact ? 17 : 20;
     const headerH = topRowH + barRowH;
-    const gutterW = compact ? 50 : 62;
+    const gutterW = compact ? 60 : 78;
+    // Uniform compact pill width so the capsule frames "• bass" cleanly and
+    // leaves room for the H/C/S/K + 1..4 sub-row micro-labels on vox/perc.
+    const pillX = padL - 1;
+    const pillW = compact ? gutterW - 10 : gutterW - 22;
     const gridX = padL + gutterW;
     const gridW = Math.max(64, splitX - padR - gridX);
-    const gridY = headerH + 5;
-    const gridH = Math.max(84, h - gridY - 9);
-    const laneGap = compact ? 3 : 4;
+    const gridY = headerH + (tall ? 6 : 4);
+    const gridH = Math.max(84, h - gridY - 8);
+    const laneGap = tall ? 6 : compact ? 3 : 4;
     const laneH = (gridH - laneGap * 3) / 4;
     return {
       splitX,
@@ -167,6 +298,8 @@
       barRowH,
       headerH,
       gutterW,
+      pillX,
+      pillW,
       gridX,
       gridW,
       gridY,
@@ -238,145 +371,23 @@
     if (note.stem === 'perc') {
       const row = getPercRow(note);
       const rowH = usableH / 4;
-      nh = clamp(Math.floor(rowH) - 2, 6, 14);
+      nh = clamp(Math.floor(rowH) - 2, 7, 19);
       ny = Math.round(laneTop + lanePad + row * rowH + (rowH - nh) * 0.5);
     } else if (note.stem === 'vox') {
       const row = getVoxRow(note);
       const rowH = usableH / 4;
-      nh = clamp(Math.floor(rowH) - 1, 7, 15);
+      nh = clamp(Math.floor(rowH) - 2, 8, 20);
       ny = Math.round(laneTop + lanePad + row * rowH + (rowH - nh) * 0.5);
     } else {
       nh = note.stem === 'bass'
-        ? clamp(Math.floor(usableH * 0.30), 10, 16)
-        : clamp(Math.floor(usableH * 0.24), 8, 13);
+        ? clamp(Math.floor(usableH * 0.30), 11, 24)
+        : clamp(Math.floor(usableH * 0.25), 9, 19);
       const { min, max } = stemMinMax[note.stem];
       const normPitch = clamp((note.midi - min) / Math.max(1, max - min), 0, 1);
       ny = Math.round(laneTop + lanePad + (1 - normPitch) * Math.max(0, usableH - nh));
     }
 
     return { stemIdx, laneTop, nx, nw, ny, nh, dur };
-  }
-
-  const FONT_STACK = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace";
-
-  // Standard 4x4 Bayer ordered dithering thresholds scaled across 0..255.
-  // Max threshold is 247 so full-white (255) pixels stay solid #E4F1E8.
-  const BAYER_THRESH = new Uint8Array([
-      8, 135,  40, 167,
-    199,  72, 231, 104,
-     56, 183,  24, 151,
-    247, 120, 215,  88
-  ]);
-
-  const IS_LITTLE_ENDIAN = (() => {
-    const buf = new ArrayBuffer(4);
-    new Uint32Array(buf)[0] = 0x0a0b0c0d;
-    return new Uint8Array(buf)[0] === 0x0d;
-  })();
-
-  function packRgba(r: number, g: number, b: number, a = 255): number {
-    return IS_LITTLE_ENDIAN
-      ? ((a << 24) | (b << 16) | (g << 8) | r) >>> 0
-      : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
-  }
-
-  // Exact hardware OLED palette from src/app.css
-  const COLOR_ON = packRgba(228, 241, 232, 255); // #E4F1E8 Phosphor Mint/White
-  const COLOR_OFF = packRgba(11, 12, 11, 255);   // #0B0C0B Pitch Black
-
-  function clamp(v: number, min: number, max: number): number {
-    return v < min ? min : v > max ? max : v;
-  }
-
-  function wrapStep(step: number): number {
-    const m = step % 64;
-    return m < 0 ? m + 64 : m;
-  }
-
-  function drawDottedHLine(
-    ctx: CanvasRenderingContext2D,
-    x0: number,
-    x1: number,
-    y: number,
-    pitch = 3,
-    alpha = 0.35
-  ): void {
-    const iy = Math.round(y);
-    const start = Math.round(x0);
-    const end = Math.round(x1);
-    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
-    for (let x = start; x <= end; x += pitch) {
-      ctx.fillRect(x, iy, 1, 1);
-    }
-  }
-
-  function drawDottedVLine(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y0: number,
-    y1: number,
-    pitch = 3,
-    alpha = 0.45
-  ): void {
-    const ix = Math.round(x);
-    const start = Math.round(y0);
-    const end = Math.round(y1);
-    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
-    for (let y = start; y <= end; y += pitch) {
-      ctx.fillRect(ix, y, 1, 1);
-    }
-  }
-
-  function drawHardwareBadge(
-    gfxCtx: CanvasRenderingContext2D,
-    textCtx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    label: string,
-    inverted: boolean,
-    fontSize: number,
-    withDot = false
-  ): void {
-    const rx = Math.round(x);
-    const ry = Math.round(y);
-    const rw = Math.round(w);
-    const rh = Math.round(h);
-
-    if (inverted) {
-      gfxCtx.fillStyle = '#ffffff';
-      gfxCtx.fillRect(rx, ry, rw, rh);
-      textCtx.fillStyle = '#000000';
-    } else {
-      gfxCtx.strokeStyle = 'rgba(255,255,255,0.85)';
-      gfxCtx.lineWidth = 1;
-      gfxCtx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
-      textCtx.fillStyle = '#ffffff';
-    }
-
-    if (withDot) {
-      const dotX = rx + 5;
-      const dotY = Math.round(ry + rh / 2) - 2;
-      if (inverted) {
-        gfxCtx.fillStyle = '#000000';
-        gfxCtx.fillRect(dotX, dotY, 4, 4);
-      } else {
-        gfxCtx.strokeStyle = '#ffffff';
-        gfxCtx.lineWidth = 1;
-        gfxCtx.strokeRect(dotX + 0.5, dotY + 0.5, 3, 3);
-      }
-      textCtx.font = `700 ${fontSize}px ${FONT_STACK}`;
-      textCtx.textAlign = 'center';
-      textCtx.textBaseline = 'middle';
-      textCtx.fillText(label, rx + 6 + (rw - 6) / 2, ry + rh / 2 + 0.5, rw - 11);
-      return;
-    }
-
-    textCtx.font = `700 ${fontSize}px ${FONT_STACK}`;
-    textCtx.textAlign = 'center';
-    textCtx.textBaseline = 'middle';
-    textCtx.fillText(label, rx + rw / 2, ry + rh / 2 + 0.5, rw - 4);
   }
 
   interface HoverState {
@@ -425,22 +436,12 @@
   interface RenderRuntime {
     bufW: number;
     bufH: number;
-    gfxCanvas: HTMLCanvasElement;
-    gfxCtx: CanvasRenderingContext2D;
-    textCanvas: HTMLCanvasElement;
-    textCtx: CanvasRenderingContext2D;
-    outCanvas: HTMLCanvasElement;
-    outCtx: CanvasRenderingContext2D;
-    outImageData: ImageData;
-    out32: Uint32Array;
-    // Playhead interpolation state
-    lastIntStep: number;
-    subStepPhase: number;
+    /** Display context (non-null after effect setup), dpr-scaled transform applied. */
+    ctx: CanvasRenderingContext2D;
+    // Playhead state (exact audio clock; no JS-timer guessing)
+    prevSmoothStep: number;
     elapsedPlaySteps: number;
     wasPlaying: boolean;
-    // Oscilloscope phosphor afterglow
-    prevScopeY: Float32Array;
-    prevScopeLen: number;
     // RVQ bar smoothing & peak hold
     smoothedRvq: Float32Array;
     rvqPeaks: Float32Array;
@@ -455,9 +456,49 @@
     hover: HoverState | null;
     drag: DragState | null;
     activeHint: string | null;
+    // ---- per-frame allocation caches (rebuilt only on change) ----
+    /** Playhead wake gradient, created once in logical [0, 18] space, drawn via translate. */
+    wakeGrad: CanvasGradient | null;
+    titleSrc: string;
+    titleText: string;
+    readoutKey: number;
+    readoutText: string;
+    readoutW: number;
+    loopKey: number;
+    loopText: string;
+    loopW: number;
+    tagMode: string;
+    tagW: number;
+    rvqLayers: number;
+    rvqCountText: string;
+    footKey: number;
+    footVals: [string, string, string];
+    recKey: number;
+    recStatusText: string;
+    capKey: number;
+    capText: string;
+    countInSize: number;
+    countInFont: string;
+    /** Stem pitch-range cache keyed by the notes array identity. */
+    notesRef: NoteEvent[] | null;
+    stemMinMax: Record<StemId, { min: number; max: number }>;
+    /** Per-frame stem hit flash (reused record, zero allocation). */
+    stemFlash: Record<StemId, number>;
   }
 
   let runtimeRef: RenderRuntime | null = null;
+
+  /** Cached stem pitch ranges: recomputed only when the notes array identity changes. */
+  function cachedStemMinMax(
+    rt: RenderRuntime,
+    allNotes: NoteEvent[]
+  ): Record<StemId, { min: number; max: number }> {
+    if (rt.notesRef !== allNotes) {
+      rt.notesRef = allNotes;
+      rt.stemMinMax = computeStemMinMax(allNotes);
+    }
+    return rt.stemMinMax;
+  }
 
   function toBufferCoords(clientX: number, clientY: number, rt: RenderRuntime): { bx: number; by: number } | null {
     if (!canvasEl || rt.bufW <= 0 || rt.bufH <= 0) return null;
@@ -488,17 +529,21 @@
     if (telemetry.isRecording || rt.bufW <= 0 || rt.bufH <= 0) return null;
     const layout = computeSequencerLayout(rt.bufW, rt.bufH);
 
-    // Clickable left stem gutter pills
-    if (bx >= layout.padL - 2 && bx < layout.gridX - 2 && by >= layout.gridY && by <= layout.gridY + layout.gridH) {
-      const stemIdx = findStemAtY(by, layout);
-      if (stemIdx >= 0) {
+    // Clickable left stem gutter pills (exact pill geometry, shared with the renderer)
+    for (let stemIdx = 0; stemIdx < 4; stemIdx++) {
+      const laneTop = getLaneTop(stemIdx, layout);
+      if (
+        bx >= layout.pillX &&
+        bx <= layout.pillX + layout.pillW &&
+        by >= laneTop &&
+        by <= laneTop + layout.laneH
+      ) {
         const stem = STEMS[stemIdx];
-        const laneTop = getLaneTop(stemIdx, layout);
         return {
           area: 'gutter',
           step: 0,
           stem,
-          previewLabel: `SELECT ${STEM_LABELS[stem]} TRACK`,
+          previewLabel: `select ${STEM_LABELS[stem]}`,
           shortTag: STEM_LABELS[stem],
           note: null,
           edgeHover: false,
@@ -521,9 +566,9 @@
         step,
         stem: null,
         previewLabel: shiftHeld
-          ? `SHIFT+DRAG LOOP · S${String(Math.floor(step / 4) * 4 + 1).padStart(2, '0')}`
-          : `SEEK STEP ${String(step + 1).padStart(2, '0')} · SHIFT=LOOP`,
-        shortTag: `S${step + 1}`,
+          ? `loop · drag from s${String(Math.floor(step / 4) * 4 + 1).padStart(2, '0')}`
+          : `seek ${String(step + 1).padStart(2, '0')}/64`,
+        shortTag: `s${step + 1}`,
         note: null,
         edgeHover: false,
         shiftHeld,
@@ -538,7 +583,7 @@
     const stemIdx = findStemAtY(by, layout);
     if (stemIdx < 0) return null;
     const stem = STEMS[stemIdx];
-    const stemMinMax = computeStemMinMax(notes);
+    const stemMinMax = cachedStemMinMax(rt, notes);
     const laneTop = getLaneTop(stemIdx, layout);
     const lanePad = stem === 'perc' || stem === 'vox' ? 2 : 3;
     const usableH = Math.max(12, layout.laneH - lanePad * 2);
@@ -574,10 +619,10 @@
       const durDisp = Math.max(1, Math.round(hitNote.durationSteps || 1));
       const hint =
         shiftHeld && (stem === 'bass' || stem === 'keys')
-          ? `PITCH ${tag} · DRAG UP/DN`
+          ? `${tag.toLowerCase()} · drag up/dn`
           : edgeHover
-            ? `${tag} · ${durDisp}STP · DRAG EDGE`
-            : `${STEM_LABELS[stem]} ${tag} · CLICK DEL · DRAG MOVE`;
+            ? `${tag.toLowerCase()} · ${durDisp} stp · drag edge`
+            : `${tag.toLowerCase()} · click del · drag move`;
       return {
         area: 'grid',
         step: clamp(Math.round(hitNote.step), 0, 63),
@@ -610,31 +655,33 @@
       const rowH = usableH / 4;
       midi = voice.midi;
       padIndex = row;
-      cellH = clamp(Math.floor(rowH) - 2, 6, 14);
+      cellH = clamp(Math.floor(rowH) - 2, 7, 19);
       cellY = Math.round(laneTop + lanePad + row * rowH + (rowH - cellH) * 0.5);
       shortTag = voice.short;
-      previewLabel = `+${voice.label} · S${String(step + 1).padStart(2, '0')} · CLICK/DRAG`;
+      previewLabel = `+ ${voice.label.toLowerCase()} · s${String(step + 1).padStart(2, '0')}`;
     } else if (stem === 'vox') {
       const row = clamp(Math.floor(((by - (laneTop + lanePad)) / usableH) * 4), 0, 3);
       const rowH = usableH / 4;
       padIndex = row;
       midi = VOX_PAD_MIDIS[row];
-      cellH = clamp(Math.floor(rowH) - 1, 7, 15);
+      cellH = clamp(Math.floor(rowH) - 2, 8, 20);
       cellY = Math.round(laneTop + lanePad + row * rowH + (rowH - cellH) * 0.5);
       shortTag = `P${row + 1}`;
-      previewLabel = `+VOX P${row + 1} · S${String(step + 1).padStart(2, '0')} · CLICK/DRAG`;
+      previewLabel = `+ vox p${row + 1} · s${String(step + 1).padStart(2, '0')}`;
     } else {
       cellH = stem === 'bass'
-        ? clamp(Math.floor(usableH * 0.30), 10, 16)
-        : clamp(Math.floor(usableH * 0.24), 8, 13);
+        ? clamp(Math.floor(usableH * 0.30), 11, 24)
+        : clamp(Math.floor(usableH * 0.25), 9, 19);
       const { min, max } = stemMinMax[stem];
-      const normY = clamp((by - (laneTop + lanePad)) / Math.max(1, usableH - cellH), 0, 1);
+      // Center vertical pitch picking on the cursor (cellH/2 offset), so the
+      // ghost preview lands on the pitch under the pointer, not the top edge.
+      const normY = clamp((by - cellH * 0.5 - (laneTop + lanePad)) / Math.max(1, usableH - cellH), 0, 1);
       const rawMidi = min + (1 - normY) * (max - min);
       midi = snapMidiToPresetScale(rawMidi, activePresetCode, min, max);
       const normSnapped = clamp((midi - min) / Math.max(1, max - min), 0, 1);
       cellY = Math.round(laneTop + lanePad + (1 - normSnapped) * Math.max(0, usableH - cellH));
       shortTag = formatMidiName(midi);
-      previewLabel = `+${STEM_LABELS[stem]} ${shortTag} · S${String(step + 1).padStart(2, '0')} · CLICK/DRAG`;
+      previewLabel = `+ ${STEM_LABELS[stem]} ${shortTag} · s${String(step + 1).padStart(2, '0')}`;
     }
 
     return {
@@ -681,7 +728,7 @@
       } else if (hover.edgeHover) {
         canvasCursor = 'ew-resize';
       } else {
-        canvasCursor = 'pointer';
+        canvasCursor = 'grab';
       }
     } else {
       canvasCursor = 'crosshair';
@@ -769,15 +816,15 @@
         const start = anchorSlot * 4;
         const end = (anchorSlot + 1) * 4;
         rt.drag = { kind: 'loop', anchorSlot, lastStart: start, lastEnd: end };
-        rt.activeHint = `LOOP S${start + 1}–S${end}`;
+        rt.activeHint = `loop s${start + 1}–s${end}`;
         onSetLoopRange?.(start, end);
       } else {
         rt.drag = { kind: 'seek', lastStep: hit.step };
-        rt.activeHint = `SEEK STEP ${String(hit.step + 1).padStart(2, '0')}`;
+        rt.activeHint = `seek s${String(hit.step + 1).padStart(2, '0')}`;
         onSeekStep?.(hit.step);
       }
     } else if (hit.note) {
-      const stemMinMax = computeStemMinMax(notes);
+      const stemMinMax = cachedStemMinMax(rt, notes);
       const box = getNoteBox(hit.note, layout, stemMinMax);
       const startStep = clamp(Math.round(hit.note.step), 0, 63);
       rt.drag = {
@@ -819,7 +866,7 @@
       if (d.kind === 'seek') {
         if (curStep !== d.lastStep) {
           d.lastStep = curStep;
-          rt.activeHint = `SEEK STEP ${String(curStep + 1).padStart(2, '0')}`;
+          rt.activeHint = `seek s${String(curStep + 1).padStart(2, '0')}`;
           onSeekStep?.(curStep);
         }
       } else if (d.kind === 'loop') {
@@ -829,7 +876,7 @@
         if (start !== d.lastStart || end !== d.lastEnd) {
           d.lastStart = start;
           d.lastEnd = end;
-          rt.activeHint = `LOOP S${start + 1}–S${end}`;
+          rt.activeHint = `loop s${start + 1}–s${end}`;
           onSetLoopRange?.(start, end);
         }
       } else if (d.kind === 'pending-note') {
@@ -871,7 +918,7 @@
         );
         if (nextStep !== d.lastStep) {
           d.lastStep = nextStep;
-          rt.activeHint = `MOVE ${getBlockLabel(d.note)} -> S${String(nextStep + 1).padStart(2, '0')}`;
+          rt.activeHint = `move ${getBlockLabel(d.note).toLowerCase()} → s${String(nextStep + 1).padStart(2, '0')}`;
           onUpdateNote?.(d.note.id, { step: nextStep });
         }
       } else if (d.kind === 'resize') {
@@ -879,7 +926,7 @@
         const nextDur = clamp(Math.round((mc.bx - d.noteX) / layout.stepW), 1, maxDur);
         if (nextDur !== d.lastDur) {
           d.lastDur = nextDur;
-          rt.activeHint = `RESIZE ${getBlockLabel(d.note)} -> ${nextDur} STP`;
+          rt.activeHint = `resize ${getBlockLabel(d.note).toLowerCase()} → ${nextDur} stp`;
           onUpdateNote?.(d.note.id, { durationSteps: nextDur });
         }
       } else if (d.kind === 'transpose') {
@@ -890,7 +937,7 @@
         if (nextMidi !== d.lastMidi) {
           d.lastMidi = nextMidi;
           const noteName = formatMidiName(nextMidi);
-          rt.activeHint = `PITCH ${noteName} (${nextMidi})`;
+          rt.activeHint = `pitch ${noteName.toLowerCase()} (${nextMidi})`;
           onUpdateNote?.(d.note.id, { midi: nextMidi, note: noteName });
         }
       } else if (d.kind === 'paint') {
@@ -904,7 +951,7 @@
           }
         }
         d.lastStep = curStep;
-        rt.activeHint = `PAINT ${STEM_LABELS[d.stem]} · S${String(curStep + 1).padStart(2, '0')}`;
+        rt.activeHint = `paint ${STEM_LABELS[d.stem]} · s${String(curStep + 1).padStart(2, '0')}`;
       }
     };
 
@@ -933,37 +980,18 @@
     const canvas = canvasEl;
     if (!container || !canvas) return;
 
-    const displayCtx = canvas.getContext('2d');
-    if (!displayCtx) return;
-
-    const gfxCanvas = document.createElement('canvas');
-    const textCanvas = document.createElement('canvas');
-    const outCanvas = document.createElement('canvas');
-
-    const gfxCtx = gfxCanvas.getContext('2d', { willReadFrequently: true });
-    const textCtx = textCanvas.getContext('2d', { willReadFrequently: true });
-    const outCtx = outCanvas.getContext('2d');
-    if (!gfxCtx || !textCtx || !outCtx) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const rt: RenderRuntime = {
       bufW: 0,
       bufH: 0,
-      gfxCanvas,
-      gfxCtx,
-      textCanvas,
-      textCtx,
-      outCanvas,
-      outCtx,
-      outImageData: outCtx.createImageData(1, 1),
-      out32: new Uint32Array(1),
-      lastIntStep: 0,
-      subStepPhase: 0,
+      ctx,
+      prevSmoothStep: 0,
       elapsedPlaySteps: 0,
       wasPlaying: false,
-      prevScopeY: new Float32Array(512),
-      prevScopeLen: 0,
       smoothedRvq: new Float32Array(8),
       rvqPeaks: new Float32Array(8),
       rvqPeakAges: new Float32Array(8),
@@ -974,7 +1002,31 @@
       reducedMotion: motionQuery.matches,
       hover: null,
       drag: null,
-      activeHint: null
+      activeHint: null,
+      wakeGrad: null,
+      titleSrc: '',
+      titleText: 'kt-01',
+      readoutKey: -1,
+      readoutText: '01.01',
+      readoutW: 0,
+      loopKey: -1,
+      loopText: '',
+      loopW: 0,
+      tagMode: '',
+      tagW: 0,
+      rvqLayers: -1,
+      rvqCountText: '8/8',
+      footKey: -1,
+      footVals: ['', '', ''],
+      recKey: -1,
+      recStatusText: 'capturing',
+      capKey: -1,
+      capText: '',
+      countInSize: -1,
+      countInFont: '',
+      notesRef: null,
+      stemMinMax: computeStemMinMax([]),
+      stemFlash: { bass: 0, keys: 0, vox: 0, perc: 0 }
     };
     runtimeRef = rt;
 
@@ -984,31 +1036,23 @@
     motionQuery.addEventListener('change', onMotionChange);
 
     function resizeBuffers(cssW: number, cssH: number): void {
-      if (!canvas || !displayCtx) return;
+      if (!canvas) return;
+      const g = rt.ctx;
       const w = Math.max(300, Math.round(cssW));
       const h = Math.max(160, Math.round(cssH));
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      const targetDisplayW = Math.round(w * dpr);
-      const targetDisplayH = Math.round(h * dpr);
-      if (canvas.width !== targetDisplayW || canvas.height !== targetDisplayH) {
-        canvas.width = targetDisplayW;
-        canvas.height = targetDisplayH;
+      const targetW = Math.round(w * dpr);
+      const targetH = Math.round(h * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       if (rt.bufW === w && rt.bufH === h) return;
-
       rt.bufW = w;
       rt.bufH = h;
-      rt.gfxCanvas.width = w;
-      rt.gfxCanvas.height = h;
-      rt.textCanvas.width = w;
-      rt.textCanvas.height = h;
-      rt.outCanvas.width = w;
-      rt.outCanvas.height = h;
-      rt.outImageData = rt.outCtx.createImageData(w, h);
-      rt.out32 = new Uint32Array(rt.outImageData.data.buffer);
-      rt.prevScopeLen = 0;
     }
 
     const rect = container.getBoundingClientRect();
@@ -1024,37 +1068,36 @@
     });
     ro.observe(container);
 
-    function updatePlayheadAndMeters(dtSec: number, tel: TelemetrySnapshot, currentBpm: number): number {
-      const safeBpm = clamp(Number.isFinite(currentBpm) ? currentBpm : 120, 30, 300);
-      const stepDurSec = 60 / safeBpm / 4;
+    function updatePlayheadAndMeters(
+      dtSec: number,
+      tel: TelemetrySnapshot,
+      currentBpm: number,
+      effStart: number,
+      effEnd: number
+    ): number {
       const rawStep = Number.isFinite(tel.activeStep) ? tel.activeStep : 0;
 
-      let smoothStep = wrapStep(rawStep);
+      // Exact audio-clock playhead: tel.activeStep is already continuous and
+      // sample-accurate while playing (engine interpolates from the Web Audio
+      // clock), so use it directly — no JS-timer sub-step guessing.
+      const smoothStep = wrapStep(rawStep);
       if (tel.isPlaying) {
         if (!rt.wasPlaying) {
-          rt.lastIntStep = Math.floor(rawStep);
-          rt.subStepPhase = 0;
           rt.elapsedPlaySteps = 0;
-        }
-        const hasFractional = Math.abs(rawStep - Math.round(rawStep)) > 0.001;
-        if (hasFractional) {
-          smoothStep = wrapStep(rawStep);
-          rt.elapsedPlaySteps += dtSec / stepDurSec;
+          rt.prevSmoothStep = smoothStep;
         } else {
-          const intStep = Math.floor(rawStep);
-          if (intStep !== rt.lastIntStep) {
-            rt.lastIntStep = intStep;
-            rt.subStepPhase = 0;
-          } else {
-            rt.subStepPhase = Math.min(0.95, rt.subStepPhase + dtSec / stepDurSec);
+          // Accumulate positive progress within the active loop; large jumps
+          // (seeks) are rejected so elapsedPlaySteps stays monotonic.
+          const loopLen = Math.max(4, effEnd - effStart);
+          const delta = (smoothStep - rt.prevSmoothStep + loopLen) % loopLen;
+          if (delta < loopLen * 0.5) {
+            rt.elapsedPlaySteps += delta;
           }
-          smoothStep = wrapStep(intStep + rt.subStepPhase);
-          rt.elapsedPlaySteps += dtSec / stepDurSec;
+          rt.prevSmoothStep = smoothStep;
         }
       } else {
-        rt.lastIntStep = Math.floor(rawStep);
-        rt.subStepPhase = 0;
         rt.elapsedPlaySteps = 0;
+        rt.prevSmoothStep = smoothStep;
       }
       rt.wasPlaying = tel.isPlaying;
 
@@ -1111,24 +1154,9 @@
       return smoothStep;
     }
 
-    function drawCrispRectOutline(
-      ctx: CanvasRenderingContext2D,
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      style: string
-    ): void {
-      if (w <= 0 || h <= 0) return;
-      ctx.fillStyle = style;
-      ctx.fillRect(x, y, w, 1);
-      if (h > 1) ctx.fillRect(x, y + h - 1, w, 1);
-      if (h > 2) {
-        ctx.fillRect(x, y + 1, 1, h - 2);
-        if (w > 1) ctx.fillRect(x + w - 1, y + 1, 1, h - 2);
-      }
-    }
-
+    // =================================================================
+    // LEFT ~72%: Minimal geometric 4-lane sequencer (TE vector)
+    // =================================================================
     function renderSequencerView(
       W: number,
       splitX: number,
@@ -1140,10 +1168,10 @@
       presetCode: string,
       effLoopStart: number,
       effLoopEnd: number,
-      activeStem: StemId | null
+      activeStem: StemId | null,
+      mode: EngineMode
     ): void {
-      const g = rt.gfxCtx;
-      const t = rt.textCtx;
+      const g = rt.ctx;
       const layout = computeSequencerLayout(W, H);
       const {
         compact,
@@ -1151,12 +1179,13 @@
         padR,
         topRowH,
         barRowH,
-        headerH,
-        gutterW,
+        pillX,
+        pillW,
         gridX,
         gridW,
         gridY,
         gridH,
+        laneGap,
         laneH,
         stepW,
         barW
@@ -1171,550 +1200,446 @@
           ? rt.drag.note.id
           : null;
 
-      // ------------------------------------------------------------------
-      // 1) Top Header Row: Transport State + Preset Code + Live Block Inspector
-      // ------------------------------------------------------------------
-      const iconX = padL;
-      const iconY = Math.round(topRowH / 2) + 1;
-      if (tel.isPlaying) {
-        g.fillStyle = '#ffffff';
-        g.beginPath();
-        g.moveTo(iconX, iconY - 4);
-        g.lineTo(iconX + 7, iconY);
-        g.lineTo(iconX, iconY + 4);
-        g.closePath();
-        g.fill();
-      } else {
-        drawCrispRectOutline(g, iconX, iconY - 3, 7, 7, 'rgba(255,255,255,0.85)');
-      }
-
-      const codeText = (presetCode || 'KT-01').toUpperCase();
-      // Header row budget: the preset code (left-anchored) and the step readout /
-      // hint (right-anchored) share the row between iconX+12 and splitX-padR.
-      // At narrow widths the two Math.max floors (80 / 140) could make their
-      // squeeze boxes overlap, so scale both limits down proportionally when
-      // they exceed the row. Desktop values are untouched (fit = 1 there means
-      // the limits stay at their previous desktop figures and only bind as before).
-      const codeX = iconX + 12;
-      const rightX = splitX - padR;
-      const headerAvail = Math.max(24, rightX - codeX - 12);
-      const wantCodeW = Math.max(80, rightX - codeX - 210);
-      const wantRightW = Math.max(140, splitX * 0.52);
-      const headerFit = Math.min(1, headerAvail / (wantCodeW + wantRightW));
-      const codeMaxW = Math.max(12, wantCodeW * headerFit);
-      const rightMaxW = Math.max(12, wantRightW * headerFit);
-      t.font = `700 ${compact ? 10 : 11}px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'middle';
-      t.fillStyle = '#ffffff';
-      t.fillText(codeText, codeX, iconY + 0.5, codeMaxW);
-
-      const curStepDisp = String(Math.floor(smoothStep) + 1).padStart(2, '0');
-      const rightHeaderTxt =
-        rt.activeHint ??
-        rt.hover?.previewLabel ??
-        `STEP ${curStepDisp}/64 · ${allNotes.length} BLOCKS`;
-      t.font = `600 ${compact ? 9 : 9.5}px ${FONT_STACK}`;
-      t.fillStyle = '#ffffff';
-      t.textAlign = 'right';
-      t.fillText(rightHeaderTxt, rightX, iconY + 0.5, rightMaxW);
-
-      // ------------------------------------------------------------------
-      // 2) Interactive Bar & Beat Ruler (BAR 1..4 + Active Loop Region)
-      // ------------------------------------------------------------------
-      const activeBarIdx = clamp(
-        tel.isPlaying || tel.activeStep > 0 ? Math.floor(smoothStep / 16) : (tel.activeBar || 1) - 1,
-        0,
-        3
-      );
-      const barRowY = topRowH + 1;
-      const rulerH = barRowH - 1;
-
-      t.font = `700 8.5px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'middle';
-      t.fillStyle = '#ffffff';
-      t.fillText('TIMELINE', padL, barRowY + rulerH / 2 + 0.5, gutterW - 6);
-
-      // Ruler container box
-      drawCrispRectOutline(g, Math.round(gridX), barRowY, Math.round(gridW), rulerH, 'rgba(255,255,255,0.34)');
-
       const hasCustomLoop = effLoopStart > 0 || effLoopEnd < 64;
-      const lx0 = Math.round(gridX + effLoopStart * stepW);
-      const lx1 = Math.round(gridX + effLoopEnd * stepW);
+      const lx0 = gridX + effLoopStart * stepW;
+      const lx1 = gridX + effLoopEnd * stepW;
 
-      if (hasCustomLoop) {
-        g.fillStyle = 'rgba(255,255,255,0.18)';
-        g.fillRect(lx0, barRowY + 1, Math.max(2, lx1 - lx0), rulerH - 2);
+      // ----------------------------------------------------------------
+      // 1) Header row: 6px live dot + 12.5px title + tabular cluster
+      // ----------------------------------------------------------------
+      const midY = Math.round(topRowH / 2) + 0.5;
+      const dotR = 3;
+      g.fillStyle = tel.isPlaying ? C_SIGNAL : C_DOT_DIM;
+      g.beginPath();
+      g.arc(padL + dotR, midY, dotR, 0, Math.PI * 2);
+      g.fill();
+
+      if (rt.titleSrc !== presetCode) {
+        rt.titleSrc = presetCode;
+        rt.titleText = (presetCode || 'kt-01').toLowerCase();
+      }
+      const titleX = padL + dotR * 2 + 6;
+      const rightX = splitX - padR;
+      const rowAvail = Math.max(24, rightX - titleX);
+      const hint = rt.activeHint ?? rt.hover?.previewLabel ?? null;
+
+      if (hint) {
+        // Transient interaction feedback replaces the resting cluster.
+        const titleMaxW = Math.max(36, rowAvail * 0.5 - 4);
+        g.font = F_TITLE;
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillStyle = C_TEXT_WHITE;
+        g.fillText(rt.titleText, titleX, midY, titleMaxW);
+        g.font = F_HINT;
+        g.textAlign = 'right';
+        g.fillText(hint, rightX, midY, Math.max(24, rowAvail - titleMaxW - 6));
+      } else {
+        // Resting cluster, right to left: bar.step readout · loop tag · engine tag.
+        const barIdx = clamp(Math.floor(smoothStep / 16), 0, 3);
+        const stepIdx = clamp(Math.floor(smoothStep) - barIdx * 16, 0, 15);
+        const rk = barIdx * 100 + stepIdx;
+        if (rt.readoutKey !== rk) {
+          rt.readoutKey = rk;
+          rt.readoutText =
+            `${String(barIdx + 1).padStart(2, '0')}.${String(stepIdx + 1).padStart(2, '0')}`;
+          g.font = F_READOUT;
+          rt.readoutW = g.measureText(rt.readoutText).width;
+        }
+        if (rt.tagMode !== mode) {
+          rt.tagMode = mode;
+          g.font = F_TAG_UI;
+          rt.tagW = g.measureText(mode).width;
+        }
+        let clusterW = rt.readoutW + 9 + rt.tagW;
+        if (hasCustomLoop) {
+          const lk = effLoopStart * 100 + effLoopEnd;
+          if (rt.loopKey !== lk) {
+            rt.loopKey = lk;
+            rt.loopText = `s${effLoopStart + 1}–s${effLoopEnd}`;
+            g.font = F_TAG_MONO;
+            rt.loopW = g.measureText(rt.loopText).width;
+          }
+          clusterW += 9 + rt.loopW;
+        }
+
+        g.font = F_TITLE;
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillStyle = C_TEXT_WHITE;
+        g.fillText(rt.titleText, titleX, midY, Math.max(36, rightX - titleX - clusterW - 8));
+
+        let rx = rightX;
+        g.font = F_READOUT;
+        g.textAlign = 'right';
+        g.fillStyle = C_TEXT_WHITE;
+        g.fillText(rt.readoutText, rx, midY);
+        rx -= rt.readoutW + 9;
+        if (hasCustomLoop) {
+          g.font = F_TAG_MONO;
+          g.fillStyle = C_SIGNAL;
+          g.fillText(rt.loopText, rx, midY);
+          rx -= rt.loopW + 9;
+        }
+        g.font = F_TAG_UI;
+        g.fillStyle = mode === 'live' ? C_LIVE_GREEN : C_TEXT_MUTED;
+        g.fillText(mode, rx, midY);
       }
 
+      // ----------------------------------------------------------------
+      // 2) Bar ruler: 11px numerals + 2.5px loop bracket
+      // ----------------------------------------------------------------
+      const rulerY = topRowH;
+      const rulerH = barRowH;
+      const activeBarIdx = clamp(Math.floor(smoothStep / 16), 0, 3);
+
+      g.font = F_RULER_NUM;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
       for (let b = 0; b < 4; b++) {
-        const bx = Math.round(gridX + b * barW);
-        const bw = Math.round(gridX + (b + 1) * barW) - bx;
-        const isCurBar = b === activeBarIdx && (tel.isPlaying || tel.activeStep > 0);
-        const pillW = compact ? 22 : 34;
-        const pillH = Math.min(13, rulerH - 4);
-        const pillX = bx + 3;
-        const pillY = Math.round(barRowY + (rulerH - pillH) / 2);
-
-        if (b > 0) {
-          g.fillStyle = 'rgba(255,255,255,0.48)';
-          g.fillRect(bx, barRowY + 1, 1, rulerH - 2);
-        }
-
-        if (isCurBar) {
-          g.fillStyle = '#ffffff';
-          g.fillRect(pillX, pillY, pillW, pillH);
-          t.fillStyle = '#000000';
-        } else {
-          drawCrispRectOutline(g, pillX, pillY, pillW, pillH, 'rgba(255,255,255,0.58)');
-          t.fillStyle = '#ffffff';
-        }
-        t.font = `700 ${compact ? 8.5 : 9}px ${FONT_STACK}`;
-        t.textAlign = 'center';
-        t.textBaseline = 'middle';
-        t.fillText(compact ? `B${b + 1}` : `BAR ${b + 1}`, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
-
-        // Beat ticks 2, 3, 4 within bar header
-        if (bw >= 72) {
-          for (let q = 1; q < 4; q++) {
-            const qx = Math.round(bx + q * (barW / 4));
-            g.fillStyle = 'rgba(255,255,255,0.38)';
-            g.fillRect(qx, barRowY + rulerH - 5, 1, 4);
-            if (!compact && bw >= 115) {
-              t.font = `600 7.5px ${FONT_STACK}`;
-              t.textAlign = 'left';
-              t.textBaseline = 'middle';
-              t.fillStyle = '#a0a0a0';
-              t.fillText(`${b + 1}.${q + 1}`, qx + 3, barRowY + rulerH / 2 + 0.5);
-            }
-          }
-        }
+        const isCur = b === activeBarIdx && (tel.isPlaying || tel.activeStep > 0);
+        g.fillStyle = isCur ? C_TEXT_WHITE : C_TEXT_MUTED;
+        g.fillText(String(b + 1), gridX + b * barW + 3, rulerY + rulerH / 2 + 0.5);
       }
 
+      // Quiet 4-step ticks along the ruler baseline
+      g.fillStyle = C_GUIDE_BEAT;
+      for (let s = 4; s < 64; s += 4) {
+        const sx = Math.round(gridX + s * stepW);
+        if (s % 16 === 0) continue;
+        g.fillRect(sx, rulerY + rulerH - 5, 1, 4);
+      }
+
+      // Bold 2.5px signal-orange loop bracket along the top of the ruler
       if (hasCustomLoop) {
-        g.fillStyle = '#ffffff';
-        g.fillRect(lx0, barRowY, Math.max(2, lx1 - lx0), 2);
-        g.fillRect(lx0, barRowY + rulerH - 2, Math.max(2, lx1 - lx0), 2);
-        g.fillRect(lx0, barRowY, 3, rulerH);
-        g.fillRect(Math.max(lx0, lx1 - 3), barRowY, 3, rulerH);
+        g.fillStyle = C_SIGNAL;
+        g.fillRect(lx0, rulerY + 1, Math.max(2.5, lx1 - lx0), 2.5);
+        g.fillRect(lx0, rulerY + 1, 2, rulerH - 3);
+        g.fillRect(Math.max(lx0, lx1 - 2), rulerY + 1, 2, rulerH - 3);
       }
 
-      // ------------------------------------------------------------------
-      // 3) 4 Structured Stem Lane Tracks + Beat/Step Slot Matrix
-      // ------------------------------------------------------------------
-      const gx0 = Math.round(gridX);
-      const gw0 = Math.round(gridW);
+      // ----------------------------------------------------------------
+      // 3) Lane geometry: separators, 16th guides, beat + bar dividers
+      // ----------------------------------------------------------------
+      g.fillStyle = C_LANE_HAIR;
+      for (let i = 1; i < 4; i++) {
+        const y = Math.round(getLaneTop(i, layout) - laneGap / 2);
+        g.fillRect(gridX, y, gridW, 1);
+      }
 
-      for (let i = 0; i < 4; i++) {
-        const stem = STEMS[i];
-        const lTop = Math.round(getLaneTop(i, layout));
-        const lH = Math.round(laneH);
-        const isSelected = activeStem === stem;
-
-        // Subtle alternating bar shading inside each lane well (Bars 2 & 4)
-        for (let b = 0; b < 4; b++) {
-          if (b % 2 === 1) {
-            const bx0 = Math.round(gridX + b * barW);
-            const bx1 = Math.round(gridX + (b + 1) * barW);
-            g.fillStyle = 'rgba(255,255,255,0.032)';
-            g.fillRect(bx0, lTop + 1, bx1 - bx0, lH - 2);
-          }
-        }
-
-        // Subtle lane well frame (brighter top/bottom edge on selected stem)
-        drawCrispRectOutline(
-          g,
-          gx0,
-          lTop,
-          gw0,
-          lH,
-          isSelected ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.22)'
-        );
-
-        // 4 horizontal sub-track rails inside VOX (P1..P4) and PERC (H/C/S/K)
-        if (stem === 'vox' || stem === 'perc') {
-          const innerTop = lTop + 2;
-          const innerH = lH - 4;
-          for (let r = 1; r < 4; r++) {
-            const ry = Math.round(innerTop + (innerH * r) / 4);
-            drawDottedHLine(g, gx0 + 2, gx0 + gw0 - 2, ry, 5, 0.14);
-          }
-        }
-
-        // Subtle 1-step tick notches along bottom rail of each lane for crisp step snapping
-        g.fillStyle = 'rgba(255,255,255,0.22)';
+      if (stepW >= 5) {
+        g.fillStyle = C_GUIDE_STEP;
         for (let s = 1; s < 64; s++) {
           if (s % 4 === 0) continue;
           const sx = Math.round(gridX + s * stepW);
-          g.fillRect(sx, lTop + lH - 3, 1, 2);
-        }
-
-        // Beat & bar vertical guides inside lane
-        for (let s = 4; s < 64; s += 4) {
-          const sx = Math.round(gridX + s * stepW);
-          if (s % 16 === 0) {
-            drawDottedVLine(g, sx, lTop + 1, lTop + lH - 2, 2, 0.42);
-          } else {
-            drawDottedVLine(g, sx, lTop + 2, lTop + lH - 3, 4, 0.18);
-          }
+          g.fillRect(sx, gridY + 1, 1, gridH - 2);
         }
       }
 
-      // Compute pitch ranges per melodic stem using shared helper
-      const stemMinMax = computeStemMinMax(allNotes);
+      g.fillStyle = C_GUIDE_BEAT;
+      for (let s = 4; s < 64; s += 4) {
+        if (s % 16 === 0) continue;
+        const sx = Math.round(gridX + s * stepW);
+        g.fillRect(sx, gridY + 1, 1, gridH - 2);
+      }
 
-      // Track active flash per stem for gutter LED indicator
-      const stemFlash: Record<StemId, number> = { bass: 0, keys: 0, vox: 0, perc: 0 };
+      g.fillStyle = C_BAR_DIV;
+      for (let s = 16; s < 64; s += 16) {
+        const sx = Math.round(gridX + s * stepW);
+        g.fillRect(sx, gridY + 1, 1, gridH - 2);
+      }
 
-      // ------------------------------------------------------------------
-      // 4) Clear, Framed, Interactable Note Blocks
-      // ------------------------------------------------------------------
+      // ----------------------------------------------------------------
+      // 4) Note blocks: radius 3, 1.5px border, 2.5px onset bar
+      // ----------------------------------------------------------------
+      const stemMinMax = cachedStemMinMax(rt, allNotes);
+      const stemFlash = rt.stemFlash;
+      stemFlash.bass = 0;
+      stemFlash.keys = 0;
+      stemFlash.vox = 0;
+      stemFlash.perc = 0;
       const hoveredNoteId = rt.hover && !rt.drag ? rt.hover.note?.id ?? null : null;
+      let hoveredBox: ReturnType<typeof getNoteBox> | null = null;
 
       for (let i = 0; i < allNotes.length; i++) {
         const note = allNotes[i];
         const box = getNoteBox(note, layout, stemMinMax);
         if (box.stemIdx === -1) continue;
+        // Track the hovered block (muted included) for the post-loop outline.
+        if (hoveredNoteId === note.id) hoveredBox = box;
 
         const isMuted = Boolean(muted[note.stem]);
-        const { laneTop, nx, nw, ny, nh, dur } = box;
+        const { nx, nw, ny, nh, dur } = box;
         const vel = note.velocity > 1 ? clamp(note.velocity / 127, 0.12, 1) : clamp(note.velocity, 0.12, 1);
         const isGhostPerc = note.stem === 'perc' && vel < 0.25;
-        const isHovered = hoveredNoteId === note.id;
         const isDragged = draggedNoteId === note.id;
+        const color = TE_STEM[note.stem];
 
-        // Compute hit flash & phosphor persistence when playing and unmuted
+        // Hit flash & sustain: loop-safe so notes outside a custom loop never
+        // falsely flash, and loop wraparound flashes match the audible loop.
         let hitFlash = 0;
-        let trailGlow = 0;
         let isSustained = false;
-
-        if (tel.isPlaying && !isMuted) {
-          const stepsSinceOnset = (smoothStep - wrapStep(note.step) + 64) % 64;
+        const noteStep = wrapStep(note.step);
+        const inLoop = !hasCustomLoop || (noteStep >= effLoopStart && noteStep < effLoopEnd);
+        if (tel.isPlaying && !isMuted && inLoop) {
+          const loopLen = hasCustomLoop ? Math.max(4, effLoopEnd - effLoopStart) : 64;
+          const stepsSinceOnset = hasCustomLoop
+            ? ((smoothStep - effLoopStart) - (noteStep - effLoopStart) + loopLen) % loopLen
+            : (smoothStep - noteStep + 64) % 64;
           if (stepsSinceOnset <= rt.elapsedPlaySteps + 0.05) {
             isSustained = stepsSinceOnset < dur;
             if (stepsSinceOnset < 1.25) {
               hitFlash = 1 - stepsSinceOnset / 1.25;
             }
-            if (stepsSinceOnset < 3.5) {
-              trailGlow = 1 - stepsSinceOnset / 3.5;
-            }
           }
         }
-
         if (hitFlash > stemFlash[note.stem] || isSustained) {
           stemFlash[note.stem] = Math.max(stemFlash[note.stem], isSustained ? 0.9 : hitFlash);
         }
 
-        const rx = Math.round(nx);
-        const ry = Math.round(ny);
-        const rw = Math.round(nw);
-        const rh = Math.round(nh);
+        const rx = nx;
+        const ry = ny;
+        const rw = nw;
+        const rh = nh;
+        const isActive = isSustained || hitFlash > 0.35 || isDragged;
 
-        // Muted stem blocks: hollow crisp dimmed frame (still clearly clickable!)
         if (isMuted) {
-          g.fillStyle = '#000000';
-          g.fillRect(rx, ry, rw, rh);
-          drawCrispRectOutline(g, rx, ry, rw, rh, isHovered ? '#ffffff' : 'rgba(255,255,255,0.34)');
+          // Clean dim wireframe (still clickable/editable)
+          g.fillStyle = ST_A10[note.stem];
+          rr(g, rx, ry, rw, rh, 3);
+          g.fill();
+          g.strokeStyle = C_MUTED_WIRE;
+          g.lineWidth = 1.5;
+          rr(g, rx + 0.75, ry + 0.75, rw - 1.5, rh - 1.5, 2.25);
+          g.stroke();
           continue;
         }
 
-        // Active hit phosphor bloom + decaying horizontal tail
-        const glowAmt = Math.max(hitFlash, isSustained ? 0.65 : 0, trailGlow * 0.45);
-        if (glowAmt > 0.05 && !isGhostPerc) {
-          const cx = rx + rw * 0.5;
-          const cy = ry + rh * 0.5;
-          const rad = Math.max(rw * 0.65, 11) * (0.68 + glowAmt * 0.45);
-          const grad = g.createRadialGradient(cx, cy, 1, cx, cy, rad);
-          grad.addColorStop(0, `rgba(255,255,255,${0.56 * glowAmt})`);
-          grad.addColorStop(0.55, `rgba(255,255,255,${0.22 * glowAmt})`);
-          grad.addColorStop(1, 'rgba(255,255,255,0)');
-          g.fillStyle = grad;
-          g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+        if (isActive) {
+          // Soft glow via two concentric rounded rings (no per-frame gradients)
+          g.fillStyle = ST_A07[note.stem];
+          rr(g, rx - 4, ry - 4, rw + 8, rh + 8, 6);
+          g.fill();
+          g.fillStyle = ST_A12[note.stem];
+          rr(g, rx - 2, ry - 2, rw + 4, rh + 4, 4.5);
+          g.fill();
 
-          if (trailGlow > 0.06) {
-            const tailLen = Math.min(20, rw + 10) * trailGlow;
-            const tailGrad = g.createLinearGradient(rx + rw, cy, rx + rw + tailLen, cy);
-            tailGrad.addColorStop(0, `rgba(255,255,255,${0.48 * trailGlow})`);
-            tailGrad.addColorStop(1, 'rgba(255,255,255,0)');
-            g.fillStyle = tailGrad;
-            g.fillRect(rx + rw, ry, Math.min(gridX + gridW - (rx + rw), tailLen), rh);
-          }
-        }
-
-        // 1px dark outer isolation cutout so stacked chord blocks stay razor-distinct
-        g.fillStyle = '#000000';
-        g.fillRect(rx - 1, ry - 1, rw + 2, rh + 2);
-        t.clearRect(rx - 1, ry - 1, rw + 2, rh + 2);
-
-        const isInverted = isSustained || hitFlash > 0.35 || isDragged;
-
-        if (isGhostPerc && !isInverted && !isHovered) {
-          // Soft 16th ghost percussion tile (delicate framed pad)
-          const gy = ry + 1;
-          const gh = Math.max(4, rh - 2);
-          g.fillStyle = 'rgba(255,255,255,0.14)';
-          g.fillRect(rx + 1, gy + 1, Math.max(1, rw - 2), Math.max(1, gh - 2));
-          drawCrispRectOutline(g, rx, gy, rw, gh, 'rgba(255,255,255,0.55)');
-          continue;
-        }
-
-        if (isInverted) {
-          // Solid bright inverted phosphor block
-          g.fillStyle = '#ffffff';
-          g.fillRect(rx, ry, rw, rh);
-          // Crisp dark inner onset notch on left edge
-          if (rw >= 9 && rh >= 7) {
-            g.fillStyle = '#000000';
-            g.fillRect(rx + 1, ry + 1, 1, rh - 2);
-          }
-          if (hitFlash > 0.55) {
-            g.fillStyle = '#ffffff';
-            g.fillRect(rx, Math.max(Math.round(laneTop + 1), ry - 2), 1, rh + 4);
-          }
+          g.fillStyle = color;
+          rr(g, rx, ry, rw, rh, 3);
+          g.fill();
+          // Crisp white onset accent on the left edge
+          g.fillStyle = C_TEXT_WHITE;
+          g.fillRect(rx, ry + 1, 2.5, Math.max(1, rh - 2));
+        } else if (isGhostPerc) {
+          // Quiet 16th ghost percussion tile
+          g.fillStyle = ST_A14[note.stem];
+          rr(g, rx, ry, rw, rh, 3);
+          g.fill();
+          g.fillStyle = ST_A35[note.stem];
+          g.fillRect(rx, ry + 1, 2.5, Math.max(1, rh - 2));
         } else {
-          // Framed hardware block: uniform Bayer stippled fill + solid 1px crisp outer border
-          const fillAlpha = isHovered ? 0.62 : 0.28 + vel * 0.14;
-          g.fillStyle = `rgba(255,255,255,${fillAlpha})`;
-          g.fillRect(rx + 1, ry + 1, Math.max(1, rw - 2), Math.max(1, rh - 2));
-
-          // Crisp 1px solid phosphor outer frame
-          drawCrispRectOutline(g, rx, ry, rw, rh, '#ffffff');
-
-          if (note.stem === 'perc' && rw >= 6 && rh >= 6) {
-            // Chunky inner drum-pad trigger core for crisp non-ghost hits
-            g.fillStyle = '#ffffff';
-            g.fillRect(rx + 2, ry + 2, Math.max(2, rw - 4), Math.max(2, rh - 4));
-          } else if (rw >= 7 && rh >= 6) {
-            // Solid 2px left attack edge bar so every melodic/vox block onset reads immediately
-            g.fillStyle = '#ffffff';
-            g.fillRect(rx + 1, ry + 1, 1, rh - 2);
-          }
+          // Rest state: 28% fill + crisp 1.5px border + solid 2.5px onset bar
+          g.fillStyle = ST_A28[note.stem];
+          rr(g, rx, ry, rw, rh, 3);
+          g.fill();
+          g.strokeStyle = color;
+          g.lineWidth = 1.5;
+          rr(g, rx + 0.75, ry + 0.75, rw - 1.5, rh - 1.5, 2.25);
+          g.stroke();
+          g.fillStyle = color;
+          g.fillRect(rx, ry + 1, 2.5, Math.max(1, rh - 2));
         }
 
-        // Visible right-edge resize handle grip inside block
-        const showGrip = note.stem !== 'perc' && rw >= 11 && rh >= 7;
-        if (showGrip) {
-          const gripH = Math.max(3, rh - 4);
-          const gripY = ry + Math.floor((rh - gripH) / 2);
-          if (isInverted) {
-            g.fillStyle = '#000000';
-            g.fillRect(rx + rw - 3, gripY, 1, gripH);
-          } else {
-            g.fillStyle = '#000000';
-            g.fillRect(rx + rw - 4, ry + 1, 1, rh - 2);
-            g.fillStyle = '#ffffff';
-            g.fillRect(rx + rw - 3, gripY, 1, gripH);
-          }
-        }
-
-        // Inline crisp pitch / pad micro-label inside wider BASS/VOX (and roomy KEYS) blocks
-        const minLabelW = note.stem === 'keys' ? 24 : 20;
-        const minLabelH = note.stem === 'keys' ? 11 : 9;
-        if (note.stem !== 'perc' && rw >= minLabelW && rh >= minLabelH) {
+        // Inline pitch / pad micro-label (melodic + vox only); 10px inside tall blocks
+        if (note.stem !== 'perc' && rw >= 24 && rh >= 12) {
           const lbl = getBlockLabel(note);
-          const fontSize = rh >= 13 ? 8.5 : 7.5;
-          t.font = `700 ${fontSize}px ${FONT_STACK}`;
-          const maxTextW = rw - (showGrip ? 9 : 6);
-          const measuredW = Math.min(maxTextW, Math.ceil(t.measureText(lbl).width));
-          if (measuredW >= 7 && maxTextW >= 10) {
-            const tx = rx + 4;
-            const ty = ry + rh / 2 + 0.5;
-            if (!isInverted) {
-              // Pitch-black knockout pill behind crisp white 1-bit text (zero Bayer noise on glyphs)
-              g.fillStyle = '#000000';
-              g.fillRect(tx - 1, ry + 1, Math.min(maxTextW + 2, measuredW + 2), rh - 2);
-              t.fillStyle = '#ffffff';
-            } else {
-              t.fillStyle = '#000000';
-            }
-            t.textAlign = 'left';
-            t.textBaseline = 'middle';
-            t.fillText(lbl, tx, ty, maxTextW);
-          }
+          g.font = rh >= 16 ? F_NOTE_LBL_BIG : F_NOTE_LBL;
+          g.textAlign = 'left';
+          g.textBaseline = 'middle';
+          g.fillStyle = isActive ? '#000000' : C_TEXT_WHITE;
+          g.fillText(lbl, rx + 5.5, ry + rh / 2 + 0.5, Math.max(4, rw - 8));
         }
       }
 
-      // Dim steps outside active custom loop range [effLoopStart, effLoopEnd)
+      // ----------------------------------------------------------------
+      // 5) Dim steps outside the active custom loop range
+      // ----------------------------------------------------------------
       if (hasCustomLoop) {
-        g.fillStyle = 'rgba(0,0,0,0.62)';
+        g.fillStyle = C_DIM_LOOP;
         if (lx0 > gridX) {
+          g.fillRect(gridX, rulerY, lx0 - gridX, rulerH);
           g.fillRect(gridX, gridY, lx0 - gridX, gridH);
         }
         if (lx1 < gridX + gridW) {
+          g.fillRect(lx1, rulerY, gridX + gridW - lx1, rulerH);
           g.fillRect(lx1, gridY, gridX + gridW - lx1, gridH);
         }
-        drawDottedVLine(g, lx0, gridY, gridY + gridH, 2, 0.85);
-        drawDottedVLine(g, lx1, gridY, gridY + gridH, 2, 0.85);
       }
 
-      // ------------------------------------------------------------------
-      // 5) Interactive Hover Reticles, Ghost Block Preview & Edge Resize Highlight
-      // ------------------------------------------------------------------
+      // ----------------------------------------------------------------
+      // 6) Hover reticles: flush note outline + ruler caret + ghost preview
+      // ----------------------------------------------------------------
       const hv = rt.hover;
       if (hv && !rt.drag) {
-        if (hv.area === 'ruler') {
-          const sx = Math.round(gridX + hv.step * stepW);
-          // Crisp downward seek caret on ruler + full vertical guide
-          g.fillStyle = '#ffffff';
-          g.fillRect(sx - 2, barRowY + rulerH - 3, 5, 1);
-          g.fillRect(sx - 1, barRowY + rulerH - 2, 3, 1);
-          g.fillRect(sx, barRowY + rulerH - 1, 1, 1);
-          drawDottedVLine(g, sx, barRowY + rulerH, gridY + gridH, 2, 0.72);
-        } else if (hv.area === 'grid' && hv.note) {
-          const box = getNoteBox(hv.note, layout, stemMinMax);
-          const hx0 = Math.round(box.nx) - 2;
-          const hy0 = Math.round(box.ny) - 2;
-          const hw = Math.round(box.nw) + 4;
-          const hh = Math.round(box.nh) + 4;
-          // Crisp corner focus brackets around hovered block
-          g.fillStyle = '#ffffff';
-          const bk = Math.min(4, Math.floor(hw / 3));
-          const bky = Math.min(3, Math.floor(hh / 3));
-          g.fillRect(hx0, hy0, bk, 1);
-          g.fillRect(hx0, hy0, 1, bky);
-          g.fillRect(hx0 + hw - bk, hy0, bk, 1);
-          g.fillRect(hx0 + hw - 1, hy0, 1, bky);
-          g.fillRect(hx0, hy0 + hh - 1, bk, 1);
-          g.fillRect(hx0, hy0 + hh - bky, 1, bky);
-          g.fillRect(hx0 + hw - bk, hy0 + hh - 1, bk, 1);
-          g.fillRect(hx0 + hw - 1, hy0 + hh - bky, 1, bky);
-
-          if (hv.edgeHover) {
-            // Bold right-edge resize handle bar
-            const ex = Math.round(box.nx + box.nw) - 1;
-            g.fillStyle = '#ffffff';
-            g.fillRect(ex, hy0 - 1, 3, hh + 2);
+        // Hovered note outline: flush on the exact block rect, drawn after the
+        // note loop so stacked chord blocks never paint over it (muted included).
+        if (hoveredBox) {
+          const { nx, ny, nw, nh } = hoveredBox;
+          g.strokeStyle = C_TEXT_WHITE;
+          g.lineWidth = 1.5;
+          rr(g, nx + 0.75, ny + 0.75, nw - 1.5, nh - 1.5, 2.25);
+          g.stroke();
+          if (rt.hover?.edgeHover) {
+            g.fillStyle = C_TEXT_WHITE;
+            g.fillRect(nx + nw - 1.5, ny, 3, nh);
           }
-        } else if (hv.area === 'grid' && hv.stem) {
-          // Full-size ghost block preview matching exact step width of added block!
-          const cx = Math.round(gridX + hv.step * stepW) + 1;
+        }
+
+        if (hv.area === 'ruler') {
+          const sx = gridX + hv.step * stepW;
+          g.fillStyle = 'rgba(255,255,255,0.28)';
+          g.fillRect(Math.round(sx), rulerY + rulerH - 1, 1, gridH + 2);
+          g.fillStyle = C_TEXT_WHITE;
+          g.beginPath();
+          g.moveTo(sx - 4, rulerY + 3);
+          g.lineTo(sx + 4, rulerY + 3);
+          g.lineTo(sx, rulerY + 7);
+          g.closePath();
+          g.fill();
+        } else if (hv.area === 'grid' && !hv.note && hv.stem) {
+          const color = TE_STEM[hv.stem];
+          // X/width unified with getNoteBox so the ghost matches the created block 1:1
+          const rawX = Math.round(gridX + hv.step * stepW) + 1;
           const maxRight = Math.round(gridX + gridW) - 1;
-          const cw = Math.max(6, Math.min(maxRight - cx, Math.round(hv.previewSteps * stepW) - 2));
+          const cx = Math.min(rawX, maxRight - 5);
+          const cw = Math.max(5, Math.min(maxRight - cx, Math.round(hv.previewSteps * stepW) - 2));
           const cy = Math.round(hv.cellY);
           const ch = Math.round(hv.cellH);
-          g.fillStyle = 'rgba(255,255,255,0.22)';
-          g.fillRect(cx + 1, cy + 1, Math.max(1, cw - 2), Math.max(1, ch - 2));
-          // Corner bracketed ghost block outline
-          g.fillStyle = '#ffffff';
-          const bk = Math.min(4, Math.ceil(cw / 3));
-          const bky = Math.min(4, Math.ceil(ch / 3));
-          g.fillRect(cx, cy, bk, 1);
-          g.fillRect(cx, cy, 1, bky);
-          g.fillRect(cx + cw - bk, cy, bk, 1);
-          g.fillRect(cx + cw - 1, cy, 1, bky);
-          g.fillRect(cx, cy + ch - 1, bk, 1);
-          g.fillRect(cx, cy + ch - bky, 1, bky);
-          g.fillRect(cx + cw - bk, cy + ch - 1, bk, 1);
-          g.fillRect(cx + cw - 1, cy + ch - bky, 1, bky);
 
-          if (cw >= 16 && ch >= 9 && hv.shortTag) {
-            t.font = `700 7.5px ${FONT_STACK}`;
-            t.textAlign = 'center';
-            t.textBaseline = 'middle';
-            t.fillStyle = '#ffffff';
-            t.fillText(hv.shortTag, cx + cw / 2, cy + ch / 2 + 0.5, cw - 2);
+          g.fillStyle = ST_A10[hv.stem];
+          rr(g, cx, cy, cw, ch, 3);
+          g.fill();
+          g.strokeStyle = ST_A75[hv.stem];
+          g.lineWidth = 1.5;
+          g.setLineDash([3, 2]);
+          rr(g, cx + 0.75, cy + 0.75, cw - 1.5, ch - 1.5, 2.25);
+          g.stroke();
+          g.setLineDash([]);
+
+          if (cw >= 18 && ch >= 11 && hv.shortTag) {
+            g.font = F_NOTE_LBL;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillStyle = color;
+            g.fillText(hv.shortTag, cx + cw / 2, cy + ch / 2 + 0.5, cw - 4);
           }
         }
       }
 
-      // ------------------------------------------------------------------
-      // 6) Clickable Left Stem Gutter Badges + Sub-Track Micro-Labels
-      // ------------------------------------------------------------------
+      // ----------------------------------------------------------------
+      // 7) Left stem gutter: 6.5px LEDs, 11.5px badges, 9px sub-labels
+      // ----------------------------------------------------------------
       for (let i = 0; i < 4; i++) {
         const stem = STEMS[i];
         const isMuted = Boolean(muted[stem]);
         const isSelected = activeStem === stem;
         const isGutterHover = hv?.area === 'gutter' && hv.stem === stem;
-        const lTop = Math.round(getLaneTop(i, layout));
-        const lH = Math.round(laneH);
-        const laneMidY = Math.round(lTop + lH * 0.5);
+        const lTop = getLaneTop(i, layout);
+        const lH = laneH;
+        const laneMidY = lTop + lH * 0.5;
         const label = STEM_LABELS[stem];
 
-        // Sub-row micro indicators (1..4 for VOX, H/C/S/K for PERC) tucked on right of gutter
-        const hasSubRows = (stem === 'perc' || stem === 'vox') && lH >= 36 && !compact;
-        const badgeW = hasSubRows ? gutterW - 18 : gutterW - 9;
-        const badgeH = Math.min(18, lH - 6);
-        const badgeX = padL;
-        const badgeY = Math.round(laneMidY - badgeH / 2);
+        const pillH = clamp(lH - 8, 16, 24);
+        const pillY = Math.round(laneMidY - pillH / 2);
 
         if (isSelected) {
-          g.fillStyle = '#ffffff';
-          g.fillRect(badgeX, badgeY, badgeW, badgeH);
-          t.fillStyle = '#000000';
-        } else {
-          drawCrispRectOutline(
-            g,
-            badgeX,
-            badgeY,
-            badgeW,
-            badgeH,
-            isGutterHover ? '#ffffff' : isMuted ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.48)'
-          );
-          t.fillStyle = isMuted ? '#686868' : '#ffffff';
+          g.fillStyle = 'rgba(255,255,255,0.12)';
+          rr(g, pillX, pillY, pillW, pillH, pillH / 2);
+          g.fill();
+          g.strokeStyle = 'rgba(255,255,255,0.4)';
+          g.lineWidth = 1.5;
+          rr(g, pillX + 0.75, pillY + 0.75, pillW - 1.5, pillH - 1.5, (pillH - 1.5) / 2);
+          g.stroke();
+        } else if (isGutterHover) {
+          g.strokeStyle = 'rgba(255,255,255,0.28)';
+          g.lineWidth = 1.5;
+          rr(g, pillX + 0.75, pillY + 0.75, pillW - 1.5, pillH - 1.5, (pillH - 1.5) / 2);
+          g.stroke();
         }
 
-        t.font = `700 ${compact ? 8.5 : 9.5}px ${FONT_STACK}`;
-        t.textAlign = 'center';
-        t.textBaseline = 'middle';
-        t.fillText(label, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5, badgeW - 4);
+        // Colored 7px LED dot (dim when muted, flashes white on note hit)
+        const flash = stemFlash[stem];
+        g.fillStyle = isMuted ? C_LED_DIM : flash > 0.3 ? C_TEXT_WHITE : TE_STEM[stem];
+        g.beginPath();
+        g.arc(pillX + 8.5, laneMidY, 3.5, 0, Math.PI * 2);
+        g.fill();
 
+        // Lowercase stem badge
+        g.font = F_BADGE;
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillStyle = isSelected || isGutterHover ? C_TEXT_WHITE : isMuted ? C_TEXT_MUTED2 : C_TEXT_MUTED;
+        g.fillText(label, pillX + 16.5, laneMidY + 0.5);
+
+        // Clean 1px strikethrough on muted stems
         if (isMuted) {
-          g.fillStyle = isSelected ? '#000000' : 'rgba(255,255,255,0.6)';
-          g.fillRect(badgeX + 4, laneMidY, badgeW - 8, 1);
+          g.fillStyle = C_TEXT_MUTED2;
+          g.fillRect(pillX + 15.5, Math.round(laneMidY), Math.max(8, pillW - 25), 1);
         }
 
-        // Live hit pip next to badge
-        if (!isMuted && stemFlash[stem] > 0.2) {
-          const dotX = badgeX + badgeW + 2;
-          g.fillStyle = stemFlash[stem] > 0.6 ? '#ffffff' : 'rgba(255,255,255,0.65)';
-          g.fillRect(dotX, laneMidY - 2, 3, 4);
-        }
-
-        // Tiny sub-track legend aligned to the 4 rows of VOX / PERC
+        // Sub-row micro labels (H/C/S/K for perc, 1..4 for vox)
+        const hasSubRows = (stem === 'perc' || stem === 'vox') && lH >= 36 && !compact;
         if (hasSubRows) {
           const innerTop = lTop + 2;
           const innerH = lH - 4;
           const rowH = innerH / 4;
-          t.font = `700 7px ${FONT_STACK}`;
-          t.textAlign = 'right';
-          t.textBaseline = 'middle';
-          t.fillStyle = isMuted ? '#555555' : '#b8b8b8';
-          for (let r = 0; r < 4; r++) {
-            const ry = innerTop + (r + 0.5) * rowH + 0.5;
-            const subChar = stem === 'perc' ? PERC_ROW_VOICES[r].short : String(r + 1);
-            t.fillText(subChar, gridX - 4, ry);
+          g.font = lH >= 56 ? F_SUBROW_BIG : F_SUBROW;
+          g.textAlign = 'right';
+          g.textBaseline = 'middle';
+          g.fillStyle = isMuted ? C_CRUSH_IDX : C_TEXT_MUTED;
+          for (let rIdx = 0; rIdx < 4; rIdx++) {
+            const ry = innerTop + (rIdx + 0.5) * rowH + 0.5;
+            const subChar = stem === 'perc' ? PERC_ROW_VOICES[rIdx].short : String(rIdx + 1);
+            g.fillText(subChar, gridX - 4, ry);
           }
         }
       }
 
-      // ------------------------------------------------------------------
-      // 7) Smooth Sweeping Playhead Line + Dithered Phosphor Wake
-      // ------------------------------------------------------------------
+      // ----------------------------------------------------------------
+      // 8) Playhead: cached wake gradient + crisp 2px line + 8px caret
+      // ----------------------------------------------------------------
       const headX = gridX + (smoothStep / 64) * gridW;
-      const hx = Math.round(headX);
-
-      if (tel.isPlaying) {
-        const wakeW = Math.min(30, barW * 0.25);
-        const wakeStart = Math.max(gridX, headX - wakeW);
-        if (headX > wakeStart) {
-          const wakeGrad = g.createLinearGradient(wakeStart, 0, headX, 0);
-          wakeGrad.addColorStop(0, 'rgba(255,255,255,0)');
-          wakeGrad.addColorStop(1, 'rgba(255,255,255,0.42)');
-          g.fillStyle = wakeGrad;
-          g.fillRect(wakeStart, gridY, headX - wakeStart, gridH);
+      if (tel.isPlaying && headX > gridX) {
+        if (!rt.wakeGrad) {
+          const grad = g.createLinearGradient(0, 0, 18, 0);
+          grad.addColorStop(0, 'rgba(255,255,255,0)');
+          grad.addColorStop(1, C_WAKE_END);
+          rt.wakeGrad = grad;
         }
-        g.fillStyle = '#ffffff';
-        g.fillRect(hx, gridY - 3, 2, gridH + 6);
-        g.fillRect(hx - 2, gridY - 3, 6, 2);
-        g.fillRect(hx - 2, gridY + gridH + 1, 6, 2);
-      } else {
-        drawDottedVLine(g, hx, gridY, gridY + gridH, 2, 0.62);
-        g.fillStyle = '#ffffff';
-        g.fillRect(hx - 2, gridY - 2, 5, 2);
+        const tx = Math.max(gridX, headX - 18);
+        g.save();
+        g.translate(tx, 0);
+        g.fillStyle = rt.wakeGrad;
+        g.fillRect(0, gridY, headX - tx, gridH);
+        g.restore();
       }
+
+      g.fillStyle = tel.isPlaying ? C_TEXT_WHITE : 'rgba(255,255,255,0.45)';
+      g.fillRect(headX - 1, gridY, 2, gridH);
+
+      // 8px signal-orange inverted-triangle caret at the ruler
+      g.fillStyle = tel.isPlaying ? C_SIGNAL : 'rgba(255,85,0,0.55)';
+      g.beginPath();
+      g.moveTo(headX - 4, rulerY + rulerH - 7);
+      g.lineTo(headX + 4, rulerY + rulerH - 7);
+      g.lineTo(headX, rulerY + rulerH - 1);
+      g.closePath();
+      g.fill();
     }
 
+    // =================================================================
+    // Recording mode view (left panel while telemetry.isRecording)
+    // =================================================================
     function renderRecordingView(
       splitX: number,
       H: number,
@@ -1722,265 +1647,165 @@
       tel: TelemetrySnapshot,
       presetCode: string
     ): void {
-      const g = rt.gfxCtx;
-      const t = rt.textCtx;
+      const g = rt.ctx;
       const compact = splitX < 440 || H < 210;
       const padL = compact ? 8 : 10;
       const padR = 10;
       const contentW = Math.max(80, splitX - padL - padR);
-      const headerH = compact ? 22 : 26;
+      const headerH = compact ? 24 : 28;
+      const midY = Math.round(headerH / 2) + 0.5;
 
-      // Top REC header bar
+      // rec badge: signal-orange pill with blinking 6.5px dot
       const blinkOn = rt.reducedMotion || Math.floor(nowMs / 320) % 2 === 0;
-      drawHardwareBadge(
-        g,
-        t,
-        padL,
-        Math.round(headerH / 2 - 7),
-        44,
-        14,
-        'REC',
-        blinkOn,
-        9,
-        true
-      );
+      const pillW = 48;
+      const pillH = 18;
+      g.fillStyle = C_REC_PILL;
+      rr(g, padL, midY - pillH / 2, pillW, pillH, pillH / 2);
+      g.fill();
+      g.strokeStyle = C_SIGNAL;
+      g.lineWidth = 1.5;
+      rr(g, padL + 0.75, midY - pillH / 2 + 0.75, pillW - 1.5, pillH - 1.5, (pillH - 1.5) / 2);
+      g.stroke();
+      g.fillStyle = blinkOn ? C_SIGNAL : C_REC_BLINK_DIM;
+      g.beginPath();
+      g.arc(padL + 9, midY, 3.25, 0, Math.PI * 2);
+      g.fill();
+      g.font = F_REC_PILL;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = C_SIGNAL;
+      g.fillText('rec', padL + 16, midY + 0.5);
 
-      const codeText = (presetCode || 'KT-01').toUpperCase();
-      t.font = `700 ${compact ? 10 : 11}px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'middle';
-      t.fillStyle = '#ffffff';
-      t.fillText(codeText, padL + 52, headerH / 2 + 0.5, contentW - 136);
-
-      // Input level / status on header right
-      const rms = Number.isFinite(tel.rms) ? clamp(tel.rms, 0, 1) : 0;
-      const statusTxt = tel.countInBeat > 0 ? `COUNT-IN ${tel.countInBeat}/4` : 'CAPTURING';
-      t.font = `600 9px ${FONT_STACK}`;
-      t.textAlign = 'right';
-      t.fillStyle = '#d0d0d0';
-      t.fillText(statusTxt, splitX - padR, headerH / 2 + 0.5);
-
-      drawDottedHLine(g, padL, splitX - padR, headerH + 2, 2, 0.38);
-
-      // 4-bar capture progress bar dimensions at bottom
-      const progBarH = compact ? 30 : 34;
-      const progTop = H - progBarH - 6;
-
-      // Oscilloscope frame
-      const scopeX = padL;
-      const scopeY = headerH + 7;
-      const scopeW = contentW;
-      const scopeH = Math.max(60, progTop - scopeY - 8);
-      const midY = scopeY + scopeH / 2;
-
-      // Scope reticle & corner markers
-      drawDottedHLine(g, scopeX + 2, scopeX + scopeW - 2, midY, 4, 0.25);
-      for (let b = 1; b < 4; b++) {
-        drawDottedVLine(g, scopeX + (scopeW * b) / 4, scopeY + 4, scopeY + scopeH - 4, 4, 0.16);
+      if (rt.titleSrc !== presetCode) {
+        rt.titleSrc = presetCode;
+        rt.titleText = (presetCode || 'kt-01').toLowerCase();
       }
-      g.fillStyle = 'rgba(255,255,255,0.65)';
-      // 4 crisp corner brackets
-      const bk = 6;
-      g.fillRect(scopeX, scopeY, bk, 1);
-      g.fillRect(scopeX, scopeY, 1, bk);
-      g.fillRect(scopeX + scopeW - bk, scopeY, bk, 1);
-      g.fillRect(scopeX + scopeW - 1, scopeY, 1, bk);
-      g.fillRect(scopeX, scopeY + scopeH - 1, bk, 1);
-      g.fillRect(scopeX, scopeY + scopeH - bk, 1, bk);
-      g.fillRect(scopeX + scopeW - bk, scopeY + scopeH - 1, bk, 1);
-      g.fillRect(scopeX + scopeW - 1, scopeY + scopeH - bk, 1, bk);
+      g.font = F_REC_TITLE;
+      g.fillStyle = C_TEXT_WHITE;
+      g.fillText(rt.titleText, padL + pillW + 10, midY, Math.max(40, contentW - pillW - 110));
 
-      // Oscilloscope waveform rendering
-      const wf = tel.waveform;
-      const cols = Math.min(rt.prevScopeY.length, Math.max(32, Math.floor(scopeW / 2)));
-      const ampScale = scopeH * 0.44;
-
-      if (wf && wf.length > 1) {
-        // Find rising zero-crossing trigger in first half for steady tonal scope
-        let triggerOffset = 0;
-        let peak = 0;
-        const half = Math.floor(wf.length * 0.5);
-        for (let i = 0; i < wf.length; i++) {
-          const av = Math.abs(wf[i]);
-          if (av > peak) peak = av;
-        }
-        if (peak > 0.02 && half > 4) {
-          for (let i = 1; i < half; i++) {
-            if (wf[i - 1] < 0 && wf[i] >= 0) {
-              triggerOffset = i;
-              break;
-            }
-          }
-        }
-        const avail = wf.length - triggerOffset;
-
-        // Draw previous frame phosphor persistence trail
-        if (rt.prevScopeLen === cols) {
-          g.beginPath();
-          for (let c = 0; c < cols; c++) {
-            const px = scopeX + (c / (cols - 1)) * scopeW;
-            const py = rt.prevScopeY[c];
-            if (c === 0) g.moveTo(px, py);
-            else g.lineTo(px, py);
-          }
-          g.strokeStyle = 'rgba(255,255,255,0.26)';
-          g.lineWidth = 2;
-          g.stroke();
-        }
-
-        // Compute current oscilloscope points & amplitude fill
-        g.beginPath();
-        for (let c = 0; c < cols; c++) {
-          const idx = triggerOffset + Math.floor((c / (cols - 1)) * (avail - 1));
-          const raw = wf[idx];
-          const sample = Number.isFinite(raw) ? clamp(raw, -1, 1) : 0;
-          const px = scopeX + (c / (cols - 1)) * scopeW;
-          const py = clamp(midY - sample * ampScale, scopeY + 2, scopeY + scopeH - 2);
-          rt.prevScopeY[c] = py;
-          if (c === 0) g.moveTo(px, py);
-          else g.lineTo(px, py);
-        }
-        rt.prevScopeLen = cols;
-
-        // Dithered phosphor aura around trace
-        g.save();
-        g.lineJoin = 'round';
-        g.lineCap = 'round';
-        g.strokeStyle = 'rgba(255,255,255,0.34)';
-        g.lineWidth = 5;
-        g.stroke();
-
-        // High-contrast bright solid core trace
-        g.strokeStyle = '#ffffff';
-        g.lineWidth = 1.8;
-        g.stroke();
-        g.restore();
-
-        // Subtle vertical stipple fill under loud waveform peaks
-        g.fillStyle = 'rgba(255,255,255,0.16)';
-        for (let c = 0; c < cols; c += 2) {
-          const px = Math.round(scopeX + (c / (cols - 1)) * scopeW);
-          const py = rt.prevScopeY[c];
-          const diff = py - midY;
-          if (Math.abs(diff) > 3) {
-            g.fillRect(px, diff < 0 ? py : midY, 1, Math.abs(diff));
-          }
-        }
-      } else {
-        g.fillStyle = '#ffffff';
-        g.fillRect(scopeX + 4, Math.round(midY), scopeW - 8, 1);
+      const countIn = Number.isFinite(tel.countInBeat) ? Math.round(tel.countInBeat) : 0;
+      const rk = countIn * 1000 + (countIn > 0 ? 1 : 0);
+      if (rt.recKey !== rk) {
+        rt.recKey = rk;
+        rt.recStatusText = countIn > 0 ? `count-in ${clamp(countIn, 1, 4)}/4` : 'capturing';
       }
+      g.font = F_REC_STATUS;
+      g.textAlign = 'right';
+      g.fillStyle = countIn > 0 ? C_TEXT_WHITE : C_TEXT_MUTED;
+      g.fillText(rt.recStatusText, splitX - padR, midY);
 
-      // Bold 4-beat count-in indicator when countInBeat > 0
-      if (tel.countInBeat > 0) {
-        const beat = clamp(Math.round(tel.countInBeat), 1, 4);
-        const boxW = clamp(Math.round(scopeW * 0.34), 92, 136);
-        const boxH = clamp(Math.round(scopeH * 0.72), 64, 96);
-        const bx = Math.round(scopeX + (scopeW - boxW) / 2);
-        const by = Math.round(scopeY + (scopeH - boxH) / 2);
-
-        // Dark recessed badge cutout + dithered glow frame
-        const glowGrad = g.createRadialGradient(
-          bx + boxW / 2,
-          by + boxH / 2,
-          boxW * 0.3,
-          bx + boxW / 2,
-          by + boxH / 2,
-          boxW * 0.78
-        );
-        glowGrad.addColorStop(0, 'rgba(255,255,255,0.45)');
-        glowGrad.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = glowGrad;
-        g.fillRect(bx - 16, by - 12, boxW + 32, boxH + 24);
-
-        g.fillStyle = '#000000';
-        g.fillRect(bx, by, boxW, boxH);
-        g.strokeStyle = '#ffffff';
-        g.lineWidth = 1.5;
-        g.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
-
-        // Giant count-in numeral
-        const numSize = clamp(Math.round(boxH * 0.54), 28, 44);
-        t.font = `700 ${numSize}px ${FONT_STACK}`;
-        t.textAlign = 'center';
-        t.textBaseline = 'middle';
-        t.fillStyle = '#ffffff';
-        t.fillText(String(beat), bx + boxW / 2, by + boxH * 0.41);
-
-        // 4 beat pips along bottom of count-in box
-        const pipGap = 4;
-        const pipW = Math.floor((boxW - 20 - pipGap * 3) / 4);
-        const pipY = by + boxH - 13;
-        for (let b = 1; b <= 4; b++) {
-          const px = bx + 10 + (b - 1) * (pipW + pipGap);
-          if (b === beat) {
-            g.fillStyle = '#ffffff';
-            g.fillRect(px, pipY, pipW, 6);
-          } else if (b < beat) {
-            g.fillStyle = 'rgba(255,255,255,0.42)';
-            g.fillRect(px, pipY + 1, pipW, 4);
-          } else {
-            g.fillStyle = 'rgba(255,255,255,0.18)';
-            g.fillRect(px, pipY + 2, pipW, 2);
-          }
-        }
-      }
-
-      // 4-bar capture progress bar
+      // 12px-tall 4-segment capture progress bar at the bottom
+      const progBarH = 12;
+      const progTop = H - progBarH - 8;
       const prog = Number.isFinite(tel.recordProgress) ? clamp(tel.recordProgress, 0, 1) : 0;
       const capBar = clamp(Math.floor(prog * 4) + 1, 1, 4);
       const pct = Math.round(prog * 100);
 
-      t.font = `600 9px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'top';
-      t.fillStyle = '#d0d0d0';
-      t.fillText(
-        tel.countInBeat > 0 && prog <= 0 ? '4-BAR CAPTURE · ARMED' : '4-BAR CAPTURE',
-        padL,
-        progTop
-      );
+      g.font = F_CAPTURE_LBL;
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.fillStyle = C_TEXT_MUTED;
+      g.fillText('capture', padL, progTop - 15);
+      const ck = capBar * 1000 + pct;
+      if (rt.capKey !== ck) {
+        rt.capKey = ck;
+        rt.capText = `${capBar}/4 · ${pct}%`;
+      }
+      g.font = F_CAPTURE_VAL;
+      g.textAlign = 'right';
+      g.fillStyle = C_TEXT_WHITE;
+      g.fillText(rt.capText, splitX - padR, progTop - 15);
 
-      t.textAlign = 'right';
-      t.fillStyle = '#ffffff';
-      t.fillText(`BAR ${capBar}/4 · ${pct}%`, splitX - padR, progTop);
-
-      const trackY = progTop + 13;
-      const trackH = Math.max(10, progBarH - 15);
-      g.strokeStyle = 'rgba(255,255,255,0.65)';
-      g.lineWidth = 1;
-      g.strokeRect(padL + 0.5, trackY + 0.5, contentW - 1, trackH - 1);
-
-      const fillW = Math.round((contentW - 4) * prog);
-      if (fillW > 0) {
-        const pGrad = g.createLinearGradient(padL + 2, 0, padL + 2 + fillW, 0);
-        pGrad.addColorStop(0, 'rgba(255,255,255,0.58)');
-        pGrad.addColorStop(0.85, 'rgba(255,255,255,0.92)');
-        pGrad.addColorStop(1, '#ffffff');
-        g.fillStyle = pGrad;
-        g.fillRect(padL + 2, trackY + 2, fillW, trackH - 4);
-        // Bright capture head line
-        g.fillStyle = '#ffffff';
-        g.fillRect(padL + 1 + fillW, trackY + 1, 2, trackH - 2);
+      const segGap = 3;
+      const segW = (contentW - segGap * 3) / 4;
+      for (let b = 0; b < 4; b++) {
+        const bx = padL + b * (segW + segGap);
+        g.fillStyle = C_PROG_TRACK;
+        rr(g, bx, progTop, segW, progBarH, 2.5);
+        g.fill();
+        const segFill = clamp(prog * 4 - b, 0, 1);
+        if (segFill > 0) {
+          g.fillStyle = C_SIGNAL;
+          rr(g, bx, progTop, Math.max(2.5, segW * segFill), progBarH, 2.5);
+          g.fill();
+        }
       }
 
-      // 4 bar dividers inside the progress rail
+      // Large centered vector oscilloscope (2.2px signal-orange stroke)
+      const scopeX = padL;
+      const scopeY = headerH + 10;
+      const scopeW = contentW;
+      const scopeH = Math.max(60, progTop - 20 - scopeY);
+      const midScopeY = scopeY + scopeH / 2;
+
+      // Minimal quarter-bar guides
+      g.fillStyle = C_RAIL;
       for (let b = 1; b < 4; b++) {
-        const divX = Math.round(padL + (contentW * b) / 4);
-        g.fillStyle = '#000000';
-        g.fillRect(divX, trackY + 1, 1, trackH - 2);
-        g.fillStyle = 'rgba(255,255,255,0.5)';
-        g.fillRect(divX, trackY + 1, 1, 2);
-        g.fillRect(divX, trackY + trackH - 3, 1, 2);
+        const qx = Math.round(scopeX + (scopeW * b) / 4);
+        g.fillRect(qx, scopeY + 2, 1, scopeH - 4);
       }
 
-      // Live input RMS bar subtle accent right above scope
-      if (rms > 0.01) {
-        g.fillStyle = 'rgba(255,255,255,0.3)';
-        g.fillRect(padL, headerH + 4, Math.round(contentW * rms), 1);
+      // Subtle corner ticks
+      g.fillStyle = 'rgba(255,255,255,0.22)';
+      const tk = 6;
+      g.fillRect(scopeX, scopeY, tk, 1);
+      g.fillRect(scopeX, scopeY, 1, tk);
+      g.fillRect(scopeX + scopeW - tk, scopeY, tk, 1);
+      g.fillRect(scopeX + scopeW - 1, scopeY, 1, tk);
+      g.fillRect(scopeX, scopeY + scopeH - 1, tk, 1);
+      g.fillRect(scopeX, scopeY + scopeH - tk, 1, tk);
+      g.fillRect(scopeX + scopeW - tk, scopeY + scopeH - 1, tk, 1);
+      g.fillRect(scopeX + scopeW - 1, scopeY + scopeH - tk, 1, tk);
+
+      const wf = tel.waveform;
+      if (wf && wf.length > 1) {
+        const cols = Math.max(24, Math.min(256, Math.floor(scopeW / 2)));
+        const trigger = findZeroCrossing(wf);
+        const avail = wf.length - trigger;
+        const ampScale = scopeH * 0.44;
+        if (avail > 4) {
+          g.strokeStyle = C_SIGNAL;
+          g.lineWidth = 2.2;
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          g.beginPath();
+          for (let c = 0; c < cols; c++) {
+            const idx = trigger + Math.floor((c / (cols - 1)) * (avail - 1));
+            const raw = wf[idx];
+            const sample = Number.isFinite(raw) ? clamp(raw, -1, 1) : 0;
+            const px = scopeX + (c / (cols - 1)) * scopeW;
+            const py = clamp(midScopeY - sample * ampScale, scopeY + 2, scopeY + scopeH - 2);
+            if (c === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.stroke();
+        }
+      } else {
+        g.fillStyle = C_SCOPE_AXIS;
+        g.fillRect(scopeX + 2, Math.round(midScopeY), scopeW - 4, 1);
+      }
+
+      // Large bold centered geometric count-in numeral
+      if (countIn > 0) {
+        const beat = clamp(countIn, 1, 4);
+        const numSize = clamp(Math.round(scopeH * 0.52), 32, 56);
+        if (rt.countInSize !== numSize) {
+          rt.countInSize = numSize;
+          rt.countInFont = `700 ${numSize}px ${FONT_MONO}`;
+        }
+        g.font = rt.countInFont;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = C_TEXT_WHITE;
+        g.fillText(String(beat), scopeX + scopeW / 2, midScopeY + numSize * 0.04);
       }
     }
 
+    // =================================================================
+    // RIGHT ~28%: Clean minimal TE vector telemetry sidebar
+    // (padX = 10 desktop / 7 compact; strict clip inside [sx, sx + sw])
+    // =================================================================
     function renderTelemetrySidebar(
       sideX: number,
       W: number,
@@ -1988,324 +1813,266 @@
       tel: TelemetrySnapshot,
       currentBpm: number,
       currentQuantize: number,
-      currentCrush: number,
-      mode: EngineMode
+      currentCrush: number
     ): void {
-      const g = rt.gfxCtx;
-      const t = rt.textCtx;
-      const padL = 8;
-      const padR = 8;
-      const sx = sideX + padL;
-      // Width-aware: the sidebar box must stay inside the buffer (sx + sw <= W - padR).
-      // The old 100px floor pushed it 16px past the right edge on 320px buffers;
-      // at desktop widths (avail >= 100) sw keeps its exact previous value.
-      const sw = Math.max(0, W - sx - padR);
-      const compact = sw < 195 || H < 215;
+      const g = rt.ctx;
+      const compact = sideX < 470 || H < 220;
+      const padX = compact ? 7 : 10;
+      const sx = sideX + padX;
+      // CRITICAL MOBILE BOUNDARY RULE: everything strictly inside [sx, sx + sw].
+      const sw = Math.max(40, W - sx - padX);
+      if (sw < 8) return;
 
-      // ------------------------------------------------------------------
-      // 1) Top Readout: Engine Mode Badge + BPM + MIDI NOTE + QUANTIZE (%)
-      // ------------------------------------------------------------------
-      const topY = 6;
-      t.font = `700 9px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'middle';
-      t.fillStyle = '#ffffff';
-      t.fillText('NEURAL LINK', sx, topY + 7, sw - 54);
+      const rms = Number.isFinite(tel.rms) ? clamp(tel.rms, 0, 1) : 0;
 
-      const isLive = mode === 'live';
-      const badgeW = isLive ? 46 : 44;
-      drawHardwareBadge(
-        g,
-        t,
-        sx + sw - badgeW,
-        topY,
-        badgeW,
-        14,
-        isLive ? 'LIVE' : 'LOCAL',
-        isLive,
-        8.5,
-        isLive
-      );
+      g.save();
+      g.beginPath();
+      g.rect(sx, 0, sw, H);
+      g.clip();
 
-      const metricLabelY = topY + 20;
-      const metricValY = topY + (compact ? 33 : 35);
-      const col1W = Math.floor(sw * 0.3);
-      const col2W = Math.floor(sw * 0.42);
-      const col3W = sw - col1W - col2W;
+      // Section budget: scope ~34%, rvq ~42%, foot ~24%
+      const padTop = 8;
+      const availH = Math.max(64, H - padTop - 5);
+      const scopeH = Math.max(34, Math.round(availH * 0.34));
+      const rvqH = Math.max(40, Math.round(availH * 0.42));
 
-      const c1X = sx;
-      const c2X = sx + col1W;
+      // ----------------------------------------------------------------
+      // 1) Scope (~34%): 10.5px header, 6px RMS dot, 2px vector trace
+      // ----------------------------------------------------------------
+      const scopeHeaderY = padTop;
+      g.font = F_SCOPE_HDR;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = C_TEXT_MUTED;
+      g.fillText('scope', sx, scopeHeaderY + 5);
 
-      // Column labels (solid #ffffff so thin 9px glyphs never lose strokes to Bayer)
-      t.font = `600 9px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'top';
-      t.fillStyle = '#ffffff';
-      t.fillText('BPM', c1X, metricLabelY);
-      t.fillText('MIDI NOTE', c2X, metricLabelY);
-      t.textAlign = 'right';
-      t.fillText('QUANT', sx + sw, metricLabelY);
+      // 6px RMS activity dot (globalAlpha: no per-frame string churn)
+      g.globalAlpha = 0.35 + 0.65 * rms;
+      g.fillStyle = C_SIGNAL;
+      g.beginPath();
+      g.arc(sx + sw - 4, scopeHeaderY + 5, 3 + rms * 1.5, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
 
-      // Metric values
-      const valSize = compact ? 11.5 : 13;
-      t.font = `700 ${valSize}px ${FONT_STACK}`;
-      t.textBaseline = 'top';
-      t.fillStyle = '#ffffff';
+      const scopeY = scopeHeaderY + 15;
+      const scopeH2 = scopeH - 15;
+      const midScopeY = scopeY + scopeH2 / 2;
 
-      // BPM
-      t.textAlign = 'left';
-      const safeBpm = Math.round(Number.isFinite(currentBpm) ? currentBpm : 120);
-      t.fillText(String(safeBpm), c1X, metricValY, col1W - 3);
+      // Quiet center axis
+      g.fillStyle = C_SCOPE_AXIS;
+      g.fillRect(sx, Math.round(midScopeY), sw, 1);
 
-      // MIDI NOTE (activeNoteLabel + activeMidi)
-      const noteLbl = (tel.activeNoteLabel || '').trim();
-      const midiVal = tel.activeMidi !== null && Number.isFinite(tel.activeMidi) ? Math.round(tel.activeMidi) : null;
-      const midiText = noteLbl && midiVal !== null
-        ? `${noteLbl}·${midiVal}`
-        : noteLbl
-          ? noteLbl
-          : midiVal !== null
-            ? `#${midiVal}`
-            : '--';
-      t.fillStyle = midiVal !== null || noteLbl ? '#ffffff' : '#787878';
-      t.fillText(midiText, c2X, metricValY, col2W - 3);
+      const wf = tel.waveform;
+      if (wf && wf.length > 1) {
+        const cols = Math.max(24, Math.min(192, Math.floor(sw / 2)));
+        const trigger = findZeroCrossing(wf);
+        const avail = wf.length - trigger;
+        const ampScale = scopeH2 * 0.42;
+        if (avail > 4) {
+          const loudThresh = 0.55;
+          const xStep = sw / (cols - 1);
 
-      // QUANTIZE GRID (%)
-      const safeQ = Math.round(clamp(Number.isFinite(currentQuantize) ? currentQuantize : 0, 0, 100));
-      t.textAlign = 'right';
-      t.fillStyle = '#ffffff';
-      t.fillText(`${safeQ}%`, sx + sw, metricValY, col3W);
-
-      const sec1EndY = metricValY + valSize + 6;
-      drawDottedHLine(g, sx, sx + sw, sec1EndY, 2, 0.35);
-
-      // ------------------------------------------------------------------
-      // 2) Middle: MIMI RVQ LEVELS (1..8) 8-bar level meter
-      // ------------------------------------------------------------------
-      const rvqTop = sec1EndY + 5;
-      const activeLayers = clamp(Math.round(tel.rvqActiveLayers ?? 8), 0, 8);
-
-      t.font = `700 ${compact ? 8.5 : 9}px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'top';
-      t.fillStyle = '#ffffff';
-      const rvqTitle = 'MIMI RVQ LEVELS (1..8)';
-      const layersBadge = `${activeLayers}/8`;
-      const titleMaxW = sw - 26;
-      t.fillText(rvqTitle, sx, rvqTop, titleMaxW);
-
-      t.textAlign = 'right';
-      t.fillStyle = '#ffffff';
-      t.fillText(layersBadge, sx + sw, rvqTop);
-
-      // Compute remaining space so RVQ meter and Hex Stream both breathe nicely
-      const remainingH = Math.max(88, H - rvqTop - 16);
-      const hexSectionH = clamp(Math.round(remainingH * 0.4), 40, 62);
-      const meterAreaTop = rvqTop + 13;
-      const labelRowH = 11;
-      const sec2EndY = H - hexSectionH - 8;
-      const meterH = Math.max(24, sec2EndY - meterAreaTop - labelRowH - 4);
-
-      const barGap = sw >= 200 ? 5 : 3;
-      const barW = Math.max(6, Math.floor((sw - barGap * 7) / 8));
-      const totalBarsW = barW * 8 + barGap * 7;
-      const barsStartX = sx + Math.floor((sw - totalBarsW) / 2);
-
-      for (let i = 0; i < 8; i++) {
-        const layerNum = i + 1;
-        const bx = barsStartX + i * (barW + barGap);
-        const isDropped = layerNum > activeLayers;
-        const level = rt.smoothedRvq[i];
-        const peak = rt.rvqPeaks[i];
-
-        if (isDropped) {
-          // Dimmed slot + crossed-out dropped RVQ layer
-          g.strokeStyle = 'rgba(255,255,255,0.2)';
-          g.lineWidth = 1;
-          g.strokeRect(bx + 0.5, meterAreaTop + 0.5, barW - 1, meterH - 1);
-
-          if (level > 0.03) {
-            const ghostH = Math.max(1, Math.round(level * (meterH - 2)));
-            g.fillStyle = 'rgba(255,255,255,0.16)';
-            g.fillRect(bx + 1, meterAreaTop + meterH - 1 - ghostH, barW - 2, ghostH);
-          }
-
-          // Bold diagonal X crossing out the dropped layer slot
-          g.strokeStyle = 'rgba(255,255,255,0.68)';
-          g.lineWidth = 1;
+          // Pass 1: base white trace (no per-frame arrays)
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          g.lineWidth = 2;
+          g.strokeStyle = C_TEXT_WHITE;
           g.beginPath();
-          g.moveTo(bx + 1.5, meterAreaTop + 1.5);
-          g.lineTo(bx + barW - 1.5, meterAreaTop + meterH - 1.5);
-          g.moveTo(bx + barW - 1.5, meterAreaTop + 1.5);
-          g.lineTo(bx + 1.5, meterAreaTop + meterH - 1.5);
+          let anyLoud = false;
+          for (let c = 0; c < cols; c++) {
+            const idx = trigger + Math.floor((c / (cols - 1)) * (avail - 1));
+            const raw = wf[idx];
+            const sample = Number.isFinite(raw) ? clamp(raw, -1, 1) : 0;
+            if (Math.abs(sample) > loudThresh) anyLoud = true;
+            const px = sx + c * xStep;
+            const py = clamp(midScopeY - sample * ampScale, scopeY + 1.5, scopeY + scopeH2 - 1.5);
+            if (c === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
           g.stroke();
 
-          // Dimmed digit with strikethrough
-          const lblY = meterAreaTop + meterH + 3;
-          t.font = `600 8.5px ${FONT_STACK}`;
-          t.textAlign = 'center';
-          t.textBaseline = 'top';
-          t.fillStyle = '#5c5c5c';
-          t.fillText(String(layerNum), bx + barW / 2, lblY);
-
-          g.fillStyle = 'rgba(255,255,255,0.45)';
-          g.fillRect(bx, lblY + 4, barW, 1);
-        } else {
-          // Active codebook bar with dithered vertical gradient + peak hold cap
-          g.fillStyle = 'rgba(255,255,255,0.08)';
-          g.fillRect(bx, meterAreaTop, barW, meterH);
-          g.strokeStyle = 'rgba(255,255,255,0.34)';
-          g.lineWidth = 1;
-          g.strokeRect(bx + 0.5, meterAreaTop + 0.5, barW - 1, meterH - 1);
-
-          const fillH = Math.round(level * (meterH - 2));
-          if (fillH > 0) {
-            const fy = meterAreaTop + meterH - 1 - fillH;
-            const barGrad = g.createLinearGradient(0, meterAreaTop + meterH - 1, 0, fy);
-            barGrad.addColorStop(0, 'rgba(255,255,255,0.45)');
-            barGrad.addColorStop(0.7, 'rgba(255,255,255,0.88)');
-            barGrad.addColorStop(1, '#ffffff');
-            g.fillStyle = barGrad;
-            g.fillRect(bx + 1, fy, barW - 2, fillH);
+          // Pass 2: signal-orange accents on loud runs (recomputed inline)
+          if (anyLoud) {
+            g.strokeStyle = C_SIGNAL;
+            let inRun = false;
+            for (let c = 0; c < cols; c++) {
+              const idx = trigger + Math.floor((c / (cols - 1)) * (avail - 1));
+              const raw = wf[idx];
+              const sample = Number.isFinite(raw) ? clamp(raw, -1, 1) : 0;
+              const loud = Math.abs(sample) > loudThresh;
+              const px = sx + c * xStep;
+              const py = clamp(midScopeY - sample * ampScale, scopeY + 1.5, scopeY + scopeH2 - 1.5);
+              if (loud) {
+                if (!inRun) {
+                  g.beginPath();
+                  g.moveTo(px, py);
+                  inRun = true;
+                } else {
+                  g.lineTo(px, py);
+                }
+              } else if (inRun) {
+                g.stroke();
+                inRun = false;
+              }
+            }
+            if (inRun) g.stroke();
           }
-
-          if (peak > 0.05) {
-            const peakY = Math.round(meterAreaTop + meterH - 2 - peak * (meterH - 3));
-            g.fillStyle = '#ffffff';
-            g.fillRect(bx + 1, peakY, barW - 2, 1);
-          }
-
-          t.font = `700 8.5px ${FONT_STACK}`;
-          t.textAlign = 'center';
-          t.textBaseline = 'top';
-          t.fillStyle = '#ffffff';
-          t.fillText(String(layerNum), bx + barW / 2, meterAreaTop + meterH + 3);
         }
       }
 
-      drawDottedHLine(g, sx, sx + sw, sec2EndY, 2, 0.35);
+      // ----------------------------------------------------------------
+      // 2) RVQ meter (~42%): thicker bars, 2px peak caps, 10px indices
+      // ----------------------------------------------------------------
+      const rvqTop = padTop + scopeH + 10;
+      const activeLayers = clamp(Math.round(tel.rvqActiveLayers ?? 8), 0, 8);
 
-      // ------------------------------------------------------------------
-      // 3) Bottom: Live Scrolling Hex Token Stream
-      // ------------------------------------------------------------------
-      const hexTop = sec2EndY + 5;
-      const rms = Number.isFinite(tel.rms) ? clamp(tel.rms, 0, 1) : 0;
+      g.font = F_RVQ_HDR;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = C_TEXT_MUTED;
+      g.fillText('rvq', sx, rvqTop + 5);
+      if (rt.rvqLayers !== activeLayers) {
+        rt.rvqLayers = activeLayers;
+        rt.rvqCountText = `${activeLayers}/8`;
+      }
+      g.font = F_RVQ_COUNT;
+      g.textAlign = 'right';
+      g.fillStyle = C_TEXT_WHITE;
+      g.fillText(rt.rvqCountText, sx + sw, rvqTop + 5);
 
-      t.font = `700 9px ${FONT_STACK}`;
-      t.textAlign = 'left';
-      t.textBaseline = 'top';
-      t.fillStyle = '#ffffff';
-      t.fillText('HEX STREAM', sx, hexTop);
+      const barsTop = rvqTop + 14;
+      const idxH = 12;
+      const meterH = Math.max(16, rvqH - 14 - idxH);
+      const gap = sw >= 120 ? 4 : 3;
+      const barW = Math.max(3, (sw - gap * 7) / 8);
 
-      // Audio reactivity mini-meter next to HEX STREAM header
-      const crushPct = Math.round(clamp(Number.isFinite(currentCrush) ? currentCrush : 0, 0, 100));
-      t.textAlign = 'right';
-      t.fillStyle = '#ffffff';
-      t.fillText(crushPct > 0 ? `CRUSH ${crushPct}%` : 'MIMI 24KHZ', sx + sw, hexTop);
+      for (let i = 0; i < 8; i++) {
+        const bx = sx + i * (barW + gap);
+        const layer = i + 1;
+        const crushed = layer > activeLayers;
 
-      const streamBoxY = hexTop + 12;
-      const streamBoxH = Math.max(18, H - streamBoxY - 6);
-      const twoRows = streamBoxH >= 28;
+        g.fillStyle = crushed ? C_RVQ_CRUSHED : C_RVQ_TRACK;
+        rr(g, bx, barsTop, barW, meterH, 2);
+        g.fill();
 
-      // Subtle dark container frame
-      g.fillStyle = 'rgba(255,255,255,0.06)';
-      g.fillRect(sx, streamBoxY, sw, streamBoxH);
+        if (crushed) {
+          // Quiet centered x
+          const cx = bx + barW / 2;
+          const cy = barsTop + meterH / 2;
+          const s = Math.min(3.5, barW / 2 - 0.5);
+          g.strokeStyle = C_CRUSH_IDX;
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(cx - s, cy - s);
+          g.lineTo(cx + s, cy + s);
+          g.moveTo(cx + s, cy - s);
+          g.lineTo(cx - s, cy + s);
+          g.stroke();
+        } else {
+          const lvl = clamp(rt.smoothedRvq[i], 0, 1);
+          if (lvl > 0.012) {
+            const fillH = Math.max(2, lvl * (meterH - 2));
+            const band = i < 2 ? TE_STEM.bass : i < 4 ? TE_STEM.keys : i < 6 ? TE_STEM.vox : TE_STEM.perc;
+            g.fillStyle = band;
+            rr(g, bx, barsTop + meterH - 1 - fillH, barW, fillH, 2);
+            g.fill();
+          }
+          const peak = clamp(rt.rvqPeaks[i], 0, 1);
+          if (peak > 0.02) {
+            const py = barsTop + meterH - 1 - Math.max(2, peak * (meterH - 2)) - 2;
+            g.fillStyle = C_TEXT_WHITE;
+            g.fillRect(bx, py, barW, 2);
+          }
+        }
 
-      // Clip both graphics & text layers to the hex stream window
-      g.save();
-      t.save();
-      g.beginPath();
-      g.rect(sx + 1, streamBoxY + 1, sw - 2, streamBoxH - 2);
-      g.clip();
-      t.beginPath();
-      t.rect(sx + 1, streamBoxY + 1, sw - 2, streamBoxH - 2);
-      t.clip();
+        g.font = F_LAYER_IDX;
+        g.textAlign = 'center';
+        g.textBaseline = 'top';
+        g.fillStyle = crushed ? C_CRUSH_IDX : C_TEXT_MUTED;
+        g.fillText(String(layer), bx + barW / 2, barsTop + meterH + 4);
+      }
 
+      // ----------------------------------------------------------------
+      // 3) Foot (~24%): 11px tabular params + 10.5px quiet hex tape,
+      //    vertically balanced inside its region on tall (340–460px) panels;
+      //    >= 6px clear gap between the numeric row and the hex stream
+      // ----------------------------------------------------------------
+      const footTop = padTop + scopeH + rvqH + 12;
+      const footRegionH = Math.max(30, H - 4 - footTop);
+      const footOff = Math.max(0, Math.round((footRegionH - 36) / 2));
+      const footBase = footTop + footOff;
+      const safeBpm = Math.round(Number.isFinite(currentBpm) ? currentBpm : 120);
+      const safeQ = Math.round(clamp(Number.isFinite(currentQuantize) ? currentQuantize : 0, 0, 100));
+      const safeC = Math.round(clamp(Number.isFinite(currentCrush) ? currentCrush : 0, 0, 100));
+      const fk = safeBpm * 10000 + safeQ * 100 + safeC;
+      if (rt.footKey !== fk) {
+        rt.footKey = fk;
+        rt.footVals = [String(safeBpm), String(safeQ), String(safeC)];
+      }
+
+      const colW = sw / 3;
+      g.font = F_FOOT_LBL;
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.fillStyle = C_TEXT_MUTED;
+      g.fillText('bpm', sx, footBase);
+      g.fillText('qnt', sx + colW, footBase);
+      g.fillText('crsh', sx + colW * 2, footBase);
+      g.font = F_FOOT_VAL;
+      g.fillStyle = C_TEXT_WHITE;
+      g.fillText(rt.footVals[0], sx, footBase + 12);
+      g.fillText(rt.footVals[1], sx + colW, footBase + 12);
+      g.fillText(rt.footVals[2], sx + colW * 2, footBase + 12);
+
+      // Quiet single-row scrolling hex token strip (strictly clipped);
+      // values ink ends ~footBase+20, tape ink starts ~footBase+27 -> >= 6px clear.
+      const tapeY = footBase + 31;
       const items = rt.hexStream;
-      if (items.length === 0) {
-        t.font = `600 9.5px ${FONT_STACK}`;
-        t.textAlign = 'left';
-        t.textBaseline = 'middle';
-        t.fillStyle = '#606060';
-        t.fillText('00 00 00 00 -- STANDBY', sx + 4, streamBoxY + streamBoxH / 2);
-      } else {
-        t.font = `600 ${compact ? 9 : 9.5}px ${FONT_STACK}`;
-        t.textAlign = 'left';
-        t.textBaseline = 'middle';
+      g.font = F_TAPE;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
 
-        // Measure token tape width for seamless infinite marquee
+      if (items.length === 0) {
+        g.fillStyle = C_CRUSH_IDX;
+        g.fillText('standby', sx, tapeY, sw);
+      } else {
         let maxTokLen = 2;
         for (let i = 0; i < items.length; i++) {
           if (items[i].text.length > maxTokLen) maxTokLen = items[i].text.length;
         }
-        const tokenSlotW = maxTokLen >= 4 ? 32 : maxTokLen === 3 ? 28 : 23;
+        const tokenSlotW = Math.max(16, Math.min(26, maxTokLen >= 4 ? 26 : maxTokLen === 3 ? 22 : 18));
         const tapeLen = items.length * tokenSlotW;
-        const offset1 = rt.hexScrollPx % tapeLen;
-        const rows = twoRows ? 2 : 1;
+        const offset = rt.hexScrollPx % tapeLen;
+        const visibleCols = Math.ceil(sw / tokenSlotW) + 2;
+        const baseIdx = Math.floor(offset / tokenSlotW);
+        const subPx = offset % tokenSlotW;
 
-        for (let r = 0; r < rows; r++) {
-          const rowY = twoRows
-            ? streamBoxY + (r === 0 ? streamBoxH * 0.28 : streamBoxH * 0.72)
-            : streamBoxY + streamBoxH * 0.5;
-          const rowOffset = (offset1 + r * Math.floor(tapeLen * 0.5)) % tapeLen;
-          const visibleCols = Math.ceil(sw / tokenSlotW) + 2;
-          const baseIdx = Math.floor(rowOffset / tokenSlotW);
-          const subPx = rowOffset % tokenSlotW;
-
-          for (let c = -1; c < visibleCols; c++) {
-            const idx = ((baseIdx + c) % items.length + items.length) % items.length;
-            const tok = items[idx];
-            const tx = sx + 4 + c * tokenSlotW - subPx;
-            const relX = clamp((tx - sx) / Math.max(1, sw), 0, 1);
-
-            // Bright phosphor pulse on incoming right-side tokens reacting to audio RMS
-            const pulse = clamp(tok.energy * 0.7 + rms * 0.9, 0, 1);
-            if (relX > 0.62 && pulse > 0.28) {
-              g.fillStyle = `rgba(255,255,255,${0.28 * pulse * (relX - 0.5) * 2})`;
-              g.fillRect(Math.round(tx - 1), Math.round(rowY - 5), tokenSlotW - 3, 10);
-            }
-
-            // Fade older tokens on the left through Bayer dither tones
-            const lum = Math.round(clamp(75 + relX * 135 + pulse * 65, 75, 255));
-            const hexTone = lum >= 230 ? '#ffffff' : `rgb(${lum},${lum},${lum})`;
-            t.fillStyle = hexTone;
-            t.fillText(tok.text, tx, rowY, tokenSlotW - 4);
+        for (let c = -1; c < visibleCols; c++) {
+          const idx = ((baseIdx + c) % items.length + items.length) % items.length;
+          const tok = items[idx];
+          const tx = sx + c * tokenSlotW - subPx;
+          // Skip tokens that would slice mid-character at either clip edge.
+          if (tx < sx - 1 || tx + tokenSlotW - 4 > sx + sw) continue;
+          const relX = clamp((tx - sx) / Math.max(1, sw), 0, 1);
+          if (relX > 0.62) {
+            // Incoming token: white when active, signal orange with RMS
+            g.fillStyle = rms > 0.25 ? C_SIGNAL : C_TEXT_WHITE;
+          } else {
+            g.fillStyle = C_HEX_BASE;
           }
+          g.fillText(tok.text, tx, tapeY, tokenSlotW - 4);
         }
       }
 
-      t.restore();
       g.restore();
-    }
-
-    function applyBayerDither(): void {
-      const w = rt.bufW;
-      const h = rt.bufH;
-      const gfxData = rt.gfxCtx.getImageData(0, 0, w, h).data;
-      const textData = rt.textCtx.getImageData(0, 0, w, h).data;
-      const out32 = rt.out32;
-
-      for (let y = 0; y < h; y++) {
-        const rowShift = (y & 3) << 2;
-        const rowOffset = y * w;
-        for (let x = 0; x < w; x++) {
-          const idx = rowOffset + x;
-          const idx4 = idx << 2;
-          const ta = textData[idx4 + 3];
-          const lum = ta >= 100 ? textData[idx4] : gfxData[idx4];
-          const threshold = BAYER_THRESH[rowShift | (x & 3)];
-          out32[idx] = lum >= threshold ? COLOR_ON : COLOR_OFF;
-        }
-      }
-
-      rt.outCtx.putImageData(rt.outImageData, 0, 0);
     }
 
     let rafId = 0;
     let alive = true;
 
     const tick = (nowMs: number) => {
-      if (!alive || !canvas || !displayCtx) return;
+      if (!alive || !canvas) return;
+      const g = rt.ctx;
 
       const dtSec = clamp((nowMs - rt.lastFrameMs) / 1000, 0.001, 0.1);
       rt.lastFrameMs = nowMs;
@@ -2313,24 +2080,24 @@
       if (rt.bufW > 0 && rt.bufH > 0) {
         const w = rt.bufW;
         const h = rt.bufH;
-        const splitX = Math.round(w * 0.71);
+        const splitX = Math.round(w * 0.72);
 
-        // Clear offscreen luminance & text buffers
-        rt.gfxCtx.fillStyle = '#000000';
-        rt.gfxCtx.fillRect(0, 0, w, h);
-        rt.textCtx.clearRect(0, 0, w, h);
+        // Pure black OLED clear
+        g.fillStyle = '#000000';
+        g.fillRect(0, 0, w, h);
 
         const tel = telemetry;
-        const smoothStep = updatePlayheadAndMeters(dtSec, tel, bpm);
+        const effStart = clamp(Math.round(loopStartStep ?? tel.loopStartStep ?? 0), 0, 60);
+        const effEnd = clamp(Math.round(loopEndStep ?? tel.loopEndStep ?? 64), effStart + 4, 64);
+        const smoothStep = updatePlayheadAndMeters(dtSec, tel, bpm, effStart, effEnd);
 
-        // 1px dotted hardware rule separating Left 71% and Right 29%
-        drawDottedVLine(rt.gfxCtx, splitX, 5, h - 5, 2, 0.58);
+        // Single 1px hairline separating sequencer and telemetry
+        g.fillStyle = C_RAIL;
+        g.fillRect(splitX - 0.5, 0, 1, h);
 
         if (tel.isRecording) {
           renderRecordingView(splitX, h, nowMs, tel, activePresetCode);
         } else {
-          const effStart = clamp(Math.round(loopStartStep ?? tel.loopStartStep ?? 0), 0, 60);
-          const effEnd = clamp(Math.round(loopEndStep ?? tel.loopEndStep ?? 64), effStart + 4, 64);
           renderSequencerView(
             w,
             splitX,
@@ -2342,16 +2109,12 @@
             activePresetCode,
             effStart,
             effEnd,
-            selectedStem
+            selectedStem,
+            engineMode
           );
         }
 
-        renderTelemetrySidebar(splitX + 1, w, h, tel, bpm, quantize, rvqCrush, engineMode);
-
-        // Real-time 1-bit Bayer 4x4 dithering pass -> crisp nearest-neighbor blit
-        applyBayerDither();
-        displayCtx.imageSmoothingEnabled = false;
-        displayCtx.drawImage(rt.outCanvas, 0, 0, canvas.width, canvas.height);
+        renderTelemetrySidebar(splitX, w, h, tel, bpm, quantize, rvqCrush);
       }
 
       rafId = requestAnimationFrame(tick);
@@ -2375,28 +2138,24 @@
   );
 </script>
 
-<!-- Zone B: Dark recessed glass bezel housing 1-bit dithered OLED display -->
-<div class={`kt-oled-bezel ${className}`}>
-  <div class="kt-oled-well kt-bevel-inset">
-    <div bind:this={viewportEl} class="kt-oled kt-oled-screen" role="img" aria-label={ariaSummary}>
-      <canvas
-        bind:this={canvasEl}
-        class="kt-oled-canvas"
-        style:cursor={canvasCursor}
-        aria-hidden="true"
-        onpointermove={handleCanvasPointerMove}
-        onpointerleave={handleCanvasPointerLeave}
-        onpointerdown={handleCanvasPointerDown}
-        oncontextmenu={handleCanvasContextMenu}
-      ></canvas>
-      <div class="kt-oled-scanlines" aria-hidden="true"></div>
-      <div class="kt-oled-glass" aria-hidden="true"></div>
-    </div>
+<!-- Flush matte-black AMOLED glass window -->
+<div class={`kt-oled-window ${className}`}>
+  <div bind:this={viewportEl} class="kt-oled-stage" role="img" aria-label={ariaSummary}>
+    <canvas
+      bind:this={canvasEl}
+      class="kt-oled-canvas"
+      style:cursor={canvasCursor}
+      aria-hidden="true"
+      onpointermove={handleCanvasPointerMove}
+      onpointerleave={handleCanvasPointerLeave}
+      onpointerdown={handleCanvasPointerDown}
+      oncontextmenu={handleCanvasContextMenu}
+    ></canvas>
   </div>
 </div>
 
 <style>
-  .kt-oled-bezel {
+  .kt-oled-window {
     position: relative;
     display: flex;
     flex: 1 1 0%;
@@ -2404,44 +2163,22 @@
     width: 100%;
     height: 100%;
     min-height: 0;
-    padding: 5px;
-    border-radius: calc(var(--radius-kt) + 3px);
-    background: linear-gradient(180deg, #1b1c1b 0%, #121312 100%);
-    border: 1px solid rgb(28 28 30 / 0.55);
+    background: #000000;
+    border: 1px solid rgb(24 24 26 / 0.25);
+    border-radius: 8px;
+    /* Subtle milled aluminum outer lip */
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.08),
-      inset 0 -1px 0 rgb(0 0 0 / 0.6),
-      0 1px 0 var(--kt-edge-light);
+      inset 0 1px 3px rgb(0 0 0 / 0.8),
+      0 1px 0 rgb(255 255 255 / 0.8);
   }
 
-  .kt-oled-well {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    width: 100%;
-    min-height: 0;
-    padding: 2px;
-    border-radius: calc(var(--radius-kt) + 1px);
-    background-color: #070807;
-    border-color: rgb(0 0 0 / 0.85);
-    box-shadow:
-      inset 0 2px 6px rgb(0 0 0 / 0.9),
-      inset 0 -1px 0 rgb(255 255 255 / 0.06);
-  }
-
-  .kt-oled-screen {
+  .kt-oled-stage {
     position: relative;
     flex: 1 1 auto;
     width: 100%;
     min-height: 0;
     overflow: hidden;
-    background-color: var(--kt-oled);
-    border: 1px solid rgb(228 241 232 / 0.06);
-    border-radius: calc(var(--radius-kt) - 1px);
-    box-shadow:
-      inset 0 0 18px rgb(0 0 0 / 0.72),
-      0 0 0 1px rgb(0 0 0 / 0.75);
+    border-radius: 7px;
   }
 
   .kt-oled-canvas {
@@ -2450,41 +2187,6 @@
     display: block;
     width: 100%;
     height: 100%;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-  }
-
-  /* 3px pitch avoids phase-locking/moiré against the 4x4 Bayer matrix */
-  .kt-oled-scanlines {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background-image: repeating-linear-gradient(
-      to bottom,
-      transparent 0px,
-      transparent 2px,
-      rgb(0 0 0 / 0.2) 2px,
-      rgb(0 0 0 / 0.2) 3px
-    );
-  }
-
-  /* Subtle recessed glass specular reflection and edge vignette */
-  .kt-oled-glass {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    border-radius: inherit;
-    background:
-      linear-gradient(
-        118deg,
-        rgb(228 241 232 / 0.06) 0%,
-        rgb(228 241 232 / 0.022) 24%,
-        rgb(228 241 232 / 0) 42%,
-        transparent 100%
-      ),
-      radial-gradient(ellipse at 50% 45%, transparent 62%, rgb(0 0 0 / 0.34) 100%);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.075),
-      inset 0 -1px 0 rgb(0 0 0 / 0.45);
+    border-radius: 7px;
   }
 </style>

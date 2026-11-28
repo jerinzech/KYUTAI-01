@@ -2,7 +2,6 @@
   import { untrack } from 'svelte';
   import { createAudioEngine, RVQ_LAYER_COUNT, type KyutaiAudioEngine } from '../lib/audioEngine';
   import EncoderStrip from '../lib/components/EncoderStrip.svelte';
-  import HexScrew from '../lib/components/HexScrew.svelte';
   import KeyboardDeck from '../lib/components/KeyboardDeck.svelte';
   import OledViewport from '../lib/components/OledViewport.svelte';
   import TopBar from '../lib/components/TopBar.svelte';
@@ -33,11 +32,11 @@
   };
 
   const LOOP_QUICK_RANGES: ReadonlyArray<{ label: string; start: number; end: number }> = [
-    { label: 'ALL', start: 0, end: 64 },
-    { label: 'B1', start: 0, end: 16 },
-    { label: 'B2', start: 16, end: 32 },
-    { label: 'B3', start: 32, end: 48 },
-    { label: 'B4', start: 48, end: 64 }
+    { label: 'all', start: 0, end: 64 },
+    { label: '1', start: 0, end: 16 },
+    { label: '2', start: 16, end: 32 },
+    { label: '3', start: 32, end: 48 },
+    { label: '4', start: 48, end: 64 }
   ];
 
   const VOX_PAD_MIDIS = [60, 63, 65, 67] as const;
@@ -868,26 +867,12 @@
 </svelte:head>
 
 <main
-  class="flex min-h-dvh w-full items-center justify-center p-2 sm:p-4 md:h-dvh md:overflow-hidden"
+  class="flex min-h-dvh w-full items-center justify-center p-2 sm:p-3"
 >
   <section
-    class="kt-chassis kt-noise kt-bevel-raised relative flex flex-col gap-2 rounded-[8px] bg-aluminum px-4 py-3.5 sm:px-5 sm:py-4"
+    class="kt-chassis relative flex flex-col"
     aria-label="KT-01 Kyutai Neural Sampler Workstation"
   >
-    <!-- 4 Corner Hex Screws -->
-    <span class="pointer-events-none absolute top-2 left-2 z-10" aria-hidden="true">
-      <HexScrew size={12} />
-    </span>
-    <span class="pointer-events-none absolute top-2 right-2 z-10" aria-hidden="true">
-      <HexScrew size={12} />
-    </span>
-    <span class="pointer-events-none absolute bottom-2 left-2 z-10" aria-hidden="true">
-      <HexScrew size={12} />
-    </span>
-    <span class="pointer-events-none absolute bottom-2 right-2 z-10" aria-hidden="true">
-      <HexScrew size={12} />
-    </span>
-
     <!-- Zone A: Top Transport, Presets & Engine Mode -->
     <div class="relative z-[1] flex-none">
       <TopBar
@@ -908,7 +893,7 @@
     </div>
 
     <!-- Zone B: Interactive 1-Bit Dithered OLED Block Timeline -->
-    <div class="oled-stage relative z-[1] flex-1">
+    <div class="oled-stage relative z-[1]">
       <OledViewport
         {telemetry}
         notes={activePattern.notes}
@@ -933,16 +918,16 @@
       />
     </div>
 
-    <!-- Hardware Timeline Control Strip -->
+    <!-- Utility micro strip: loop range · overdub · edit actions -->
     <div class="timeline-strip relative z-[1] flex-none" role="toolbar" aria-label="Timeline loop and edit controls">
-      <div class="strip-group">
-        <span class="strip-label">LOOP</span>
-        <div class="loop-pills" role="group" aria-label="Loop range presets">
+      <div class="strip-cluster">
+        <span class="strip-label">loop</span>
+        <div class="pill-track" role="group" aria-label="Loop range presets">
           {#each LOOP_QUICK_RANGES as rng}
             {@const isActive = loopStartStep === rng.start && loopEndStep === rng.end}
             <button
               type="button"
-              class="micro-pill"
+              class="range-pill"
               class:active={isActive}
               aria-pressed={isActive}
               onclick={() => {
@@ -956,29 +941,10 @@
         </div>
       </div>
 
-      <div class="strip-group strip-mid">
-        <span class="strip-label">TRACK</span>
-        <div class="loop-pills" role="group" aria-label="Active timeline track">
-          {#each STEMS as stem}
-            {@const isSelected = selectedStem === stem}
-            <button
-              type="button"
-              class="micro-pill"
-              class:active={isSelected}
-              aria-pressed={isSelected}
-              onclick={() => {
-                playSwitchClick();
-                handleSelectStem(stem);
-              }}
-            >
-              {stem.toUpperCase()}
-            </button>
-          {/each}
-        </div>
-
+      <div class="strip-center">
         <button
           type="button"
-          class="micro-toggle"
+          class="overdub-toggle"
           class:armed={isOverdub}
           aria-pressed={isOverdub}
           title="Overdub live keyboard & chop pad hits onto timeline"
@@ -987,19 +953,15 @@
             handleToggleOverdub();
           }}
         >
-          <span class="odub-led" class:lit={isOverdub} aria-hidden="true"></span>
-          <span>OVERDUB</span>
+          <span class="odub-dot" class:lit={isOverdub} aria-hidden="true"></span>
+          <span>overdub</span>
         </button>
-
-        <span class="strip-hint" aria-hidden="true">
-          CLICK ADD/DEL · DRAG MOVE/EDGE · SHIFT PITCH/LOOP
-        </span>
       </div>
 
-      <div class="strip-group">
+      <div class="strip-cluster">
         <button
           type="button"
-          class="micro-btn"
+          class="micro-btn undo-btn"
           disabled={activeUndoStack.length === 0}
           title="Undo last timeline edit"
           onclick={() => {
@@ -1007,18 +969,18 @@
             handleUndo();
           }}
         >
-          UNDO{#if activeUndoStack.length > 0}&nbsp;({activeUndoStack.length}){/if}
+          undo{#if activeUndoStack.length > 0}&nbsp;({activeUndoStack.length}){/if}
         </button>
         <button
           type="button"
           class="micro-btn"
-          title={`Clear ${selectedStem.toUpperCase()} stem notes`}
+          title={`Clear ${selectedStem} stem notes`}
           onclick={() => {
             playSwitchClick();
             handleClearStem();
           }}
         >
-          CLR<span class="clr-stem">&nbsp;{selectedStem.toUpperCase()}</span>
+          clr
         </button>
         <button
           type="button"
@@ -1029,7 +991,7 @@
             handleResetPreset();
           }}
         >
-          RESET
+          reset
         </button>
       </div>
     </div>
@@ -1070,31 +1032,44 @@
   .kt-chassis {
     width: 100%;
     max-width: 100%;
-    border: 1px solid rgb(28 28 30 / 0.22);
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.34) 0%, transparent 18%, rgb(28 28 30 / 0.03) 100%),
-      var(--kt-aluminum);
+    border: 1px solid #d4d1c9;
+    border-radius: 14px;
+    background: var(--kt-aluminum);
+    padding: 12px 14px;
+    gap: 10px;
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.85),
-      inset 0 -2px 0 rgb(28 28 30 / 0.18),
-      0 1px 2px rgb(28 28 30 / 0.16),
-      0 14px 28px -10px rgb(28 28 30 / 0.28),
-      0 34px 68px -18px rgb(28 28 30 / 0.42);
+      0 1px 2px rgb(24 24 26 / 0.08),
+      0 12px 32px -12px rgb(24 24 26 / 0.16),
+      0 28px 56px -20px rgb(24 24 26 / 0.14);
   }
 
   @media (min-width: 1024px) {
     .kt-chassis {
-      width: clamp(940px, 80vw, 1560px);
-      height: clamp(580px, 80dvh, 880px);
-      max-height: calc(100dvh - 1.5rem);
+      width: clamp(980px, 90vw, 1480px);
+      height: auto;
+      padding: 20px 26px;
+      gap: 14px;
     }
   }
 
+  /* Doubled OLED stage — the hero centerpiece. Fixed generous height at every
+     breakpoint; min-width: 0 keeps the canvas from ever widening the chassis. */
   .oled-stage {
-    flex: 1 1 0%;
-    min-height: 196px;
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    height: 340px;
+    min-height: 340px;
     display: flex;
     flex-direction: column;
+  }
+
+  @media (min-width: 1024px) {
+    .oled-stage {
+      height: clamp(380px, 44dvh, 460px);
+      min-height: 380px;
+    }
   }
 
   .timeline-strip {
@@ -1102,131 +1077,178 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--kt-hairline);
-    border-radius: 4px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.36), rgb(28 28 30 / 0.025)),
-      var(--kt-aluminum);
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark);
-    font-family: var(--kt-font-mono);
+    height: 34px;
+    padding: 0 2px;
+    background: transparent;
+    font-family: var(--kt-font-sans);
     user-select: none;
   }
 
-  .strip-group {
+  /* Desktop: strict 3-column grid — the overdub cluster stays dead-center and
+     the edge clusters pin to their side; undo (n) growth only expands left. */
+  @media (min-width: 641px) {
+    .timeline-strip {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .timeline-strip > .strip-cluster:first-child {
+      justify-self: start;
+    }
+
+    .timeline-strip > .strip-cluster:last-child {
+      justify-self: end;
+    }
+  }
+
+  .strip-cluster {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     flex: none;
   }
 
-  .strip-mid {
+  .strip-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex: 1 1 auto;
     min-width: 0;
-    justify-content: center;
-    gap: 8px;
   }
 
   .strip-label {
-    color: rgb(28 28 30 / 0.5);
-    font-size: 8.5px;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-
-  .strip-hint {
-    overflow: hidden;
-    color: rgb(28 28 30 / 0.38);
-    font-size: 8px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-overflow: ellipsis;
+    color: var(--kt-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
-  .loop-pills {
+  .pill-track {
     display: inline-flex;
-    overflow: hidden;
-    border: 1px solid rgb(28 28 30 / 0.22);
-    border-radius: 3px;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark);
+    gap: 2px;
+    padding: 2px;
+    border-radius: 5px;
+    background: var(--kt-well);
   }
 
-  .micro-pill,
-  .micro-toggle,
+  .range-pill {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
+  }
+
+  .range-pill.active {
+    background: var(--kt-ink);
+    color: var(--kt-cream);
+  }
+
+  .overdub-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 5px;
+    background: var(--kt-well);
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
+  }
+
+  .overdub-toggle.armed {
+    background: var(--kt-ink);
+    color: var(--kt-cream);
+  }
+
+  .odub-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: rgb(24 24 26 / 0.22);
+    transition: background-color 150ms var(--kt-ease-out);
+  }
+
+  .odub-dot.lit {
+    background: var(--kt-signal);
+  }
+
   .micro-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    height: 21px;
-    padding: 0 7px;
+    gap: 4px;
+    height: 28px;
+    padding: 0 12px;
     border: 0;
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.44), transparent 62%), var(--kt-aluminum);
-    color: rgb(28 28 30 / 0.76);
-    font-family: var(--kt-font-mono);
-    font-size: 8.5px;
-    font-weight: 700;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
     cursor: pointer;
     white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
     transition:
-      background-color 130ms var(--kt-ease-out),
-      color 130ms var(--kt-ease-out),
-      transform var(--kt-press-duration) var(--kt-ease-out);
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
   }
 
-  .micro-pill {
-    border-right: 1px solid var(--kt-hairline);
-  }
-
-  .micro-pill:last-child {
-    border-right: 0;
-  }
-
-  .micro-pill.active {
-    background: var(--kt-charcoal);
-    color: var(--kt-cream);
-  }
-
-  .micro-toggle,
-  .micro-btn {
-    border: 1px solid var(--kt-hairline);
-    border-radius: 3px;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark),
-      0 1px 1px rgb(28 28 30 / 0.08);
-  }
-
-  .micro-toggle.armed {
-    border-color: rgb(28 28 30 / 0.65);
-    background: var(--kt-charcoal);
-    color: var(--kt-cream);
-    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.5);
+  /* Fixed footprint: undo ↔ undo (12) never shoves its siblings. */
+  .undo-btn {
+    min-width: 78px;
+    font-variant-numeric: tabular-nums;
+    justify-content: center;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .micro-btn:hover:not(:disabled),
-    .micro-toggle:not(.armed):hover,
-    .micro-pill:not(.active):hover {
+    .range-pill:not(.active):hover,
+    .overdub-toggle:not(.armed):hover,
+    .micro-btn:hover:not(:disabled) {
       background: var(--kt-cream);
-      color: var(--kt-charcoal);
+      color: var(--kt-ink);
     }
   }
 
   .micro-btn:active:not(:disabled),
-  .micro-toggle:active,
-  .micro-pill:active {
-    transform: translateY(1px) scale(0.98);
+  .range-pill:active,
+  .overdub-toggle:active {
+    transform: translateY(1px) scale(0.97);
   }
 
   .micro-btn:disabled {
@@ -1234,72 +1256,21 @@
     opacity: 0.36;
   }
 
-  .odub-led {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: rgb(28 28 30 / 0.25);
-  }
-
-  .odub-led.lit {
-    background: var(--kt-signal);
-    box-shadow: 0 0 5px rgb(255 77 0 / 0.9);
-  }
-
-  @media (max-width: 1220px) {
-    .strip-hint {
-      display: none;
-    }
-  }
-
-  /* Narrow layouts: reflow the strip into two rows instead of letting
-     .strip-mid collapse and overlap its neighbours. Desktop (>=1220px)
-     stays pixel-identical — these rules only apply below 900px. */
-  @media (max-width: 900px) {
+  /* Phone widths: allow the strip to wrap — controls never overlap or overflow. */
+  @media (max-width: 640px) {
     .timeline-strip {
+      display: flex;
       flex-wrap: wrap;
-      align-content: center;
       height: auto;
-      min-height: 32px;
-      gap: 5px 10px;
-      padding: 3px 10px;
+      min-height: 34px;
+      row-gap: 4px;
     }
 
-    /* Row 2: TRACK selector + OVERDUB on their own full-width row. */
-    .strip-mid {
-      order: 1;
-      flex: 1 1 100%;
-      justify-content: space-between;
-    }
-
-    .strip-group {
-      gap: 5px;
-    }
-
-    .micro-pill,
-    .micro-toggle,
-    .micro-btn {
-      padding: 0 6px;
-    }
-  }
-
-  /* Phone widths down to ~360px: tighten pill padding and drop the CLR
-     stem suffix so LOOP and UNDO/CLR/RESET share the first row.
-     Anything that still does not fit wraps — never overlaps. */
-  @media (max-width: 480px) {
-    .timeline-strip {
-      gap: 5px 8px;
-      padding: 3px 8px;
-    }
-
-    .micro-pill,
-    .micro-toggle,
-    .micro-btn {
-      padding: 0 4px;
-    }
-
-    .clr-stem {
-      display: none;
+    /* Flush-left: undo lines up with the loop label once the strip wraps. */
+    .undo-btn {
+      min-width: auto;
+      justify-content: flex-start;
+      padding-left: 4px;
     }
   }
 </style>

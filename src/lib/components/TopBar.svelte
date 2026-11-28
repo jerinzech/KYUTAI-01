@@ -34,12 +34,12 @@
   }: Props = $props();
 
   const presets: { id: PresetId; label: string }[] = [
-    { id: 'hum-bass', label: '01: HUM BASS' },
-    { id: 'vox-chop', label: '02: VOX CHOP' },
-    { id: 'dub-keys', label: '03: DUB KEYS' }
+    { id: 'hum-bass', label: '01 hum' },
+    { id: 'vox-chop', label: '02 vox' },
+    { id: 'dub-keys', label: '03 dub' }
   ];
 
-  const ticks = Array.from({ length: 29 }, (_, index) => index);
+  const grilleDots = Array.from({ length: 15 }, (_, index) => index);
 
   function withSound(action: () => void) {
     onClickSound();
@@ -52,464 +52,219 @@
   }
 </script>
 
-<header class="topbar kt-bevel-raised" aria-label="Zone A, transport and preset controls">
+<header class="topbar" aria-label="Transport, preset and engine controls">
+  <!-- Brand + acoustic dot grille -->
   <div class="brand">
-    <div class="brand-top">
-      <span class="model-tag">KT-01</span>
-      <span class="zone">KYUTAI NEURAL SAMPLER</span>
-    </div>
-    <div class="brand-sub">
-      <div class="ticks" aria-hidden="true">
-        {#each ticks as tick}
-          <span class:major={tick % 4 === 0}></span>
-        {/each}
-      </div>
-      <span class="rev">REV 0.4</span>
-    </div>
-  </div>
-
-  <div class="section-cell transport-cell">
-    <span class="micro-label">TRANSPORT</span>
-    <div class="transport" role="group" aria-label="Transport">
-      <button
-        type="button"
-        class="rec"
-        class:pulsing={isRecording || countInBeat > 0}
-        aria-pressed={isRecording}
-        aria-label={countInBeat > 0
-          ? `Recording count-in, beat ${countInBeat}`
-          : isRecording
-            ? 'Stop recording'
-            : 'Start recording'}
-        onclick={() => withSound(onRec)}
-      >
-        <span class="rec-dot" aria-hidden="true"></span>
-        {#if countInBeat > 0}
-          <span class="rec-count">{countInBeat}</span>
-        {:else}
-          <span>REC</span>
-        {/if}
-      </button>
-
-      <button
-        type="button"
-        class="transport-btn"
-        class:playing={isPlaying}
-        aria-pressed={isPlaying}
-        onclick={() => withSound(onPlayStop)}
-      >
-        <span class="glyph" class:stop={isPlaying} aria-hidden="true"></span>
-        <span>{isPlaying ? 'STOP' : 'PLAY'}</span>
-      </button>
-
-      <button
-        type="button"
-        class="metro"
-        aria-pressed={metronome}
-        aria-label="Metronome"
-        onclick={() => withSound(onToggleMetronome)}
-      >
-        <span class="led" class:on={metronome} aria-hidden="true"></span>
-        <span>CLICK</span>
-      </button>
-    </div>
-  </div>
-
-  <div class="section-cell preset-block">
-    <span class="micro-label">PRESET BANK</span>
-    <div class="preset-group" role="group" aria-label="Preset selector">
-      {#each presets as preset}
-        <button
-          type="button"
-          class="preset"
-          aria-pressed={activePreset === preset.id}
-          onclick={() => selectPreset(preset.id)}
-        >
-          {preset.label}
-        </button>
+    <span class="brand-dot" aria-hidden="true"></span>
+    <span class="model">kt-01</span>
+    <span class="brand-sub">kyutai</span>
+    <span class="grille" aria-hidden="true">
+      {#each grilleDots as _}
+        <i></i>
       {/each}
+    </span>
+  </div>
+
+  <!-- Preset segmented pill track -->
+  <div class="preset-track" role="group" aria-label="Preset selector">
+    {#each presets as preset}
+      <button
+        type="button"
+        class="preset"
+        aria-pressed={activePreset === preset.id}
+        onclick={() => selectPreset(preset.id)}
+      >
+        {preset.label}
+      </button>
+    {/each}
+  </div>
+
+  <!-- Engine pill + quiet status whisper -->
+  <div class="engine-group">
+    <button
+      type="button"
+      class="engine-pill"
+      aria-pressed={engineMode === 'live'}
+      title={engineMode === 'live' ? 'Live Kyutai API — needs a self-hosted backend' : 'Local DSP engine'}
+      onclick={() => withSound(onToggleEngineMode)}
+    >
+      <span class="engine-dot" class:live={engineMode === 'live'} aria-hidden="true"></span>
+      <span>{engineMode === 'live' ? 'live' : 'local'}</span>
+    </button>
+    <div class="status-slot" role="status" aria-live="polite" title={statusText}>
+      <span class="status-whisper">{statusText || 'system ready'}</span>
     </div>
   </div>
 
-  <div class="section-cell engine-block">
-    <span class="micro-label">ENGINE // STATUS</span>
-    <div class="engine-row">
-      <button
-        type="button"
-        class="engine-btn"
-        aria-pressed={engineMode === 'live'}
-        onclick={() => withSound(onToggleEngineMode)}
-      >
-        <span class="led" class:live={engineMode === 'live'} aria-hidden="true"></span>
-        <span>{engineMode === 'live' ? 'LIVE API' : 'LOCAL ENGINE'}</span>
-      </button>
+  <!-- Labeled tactile transport keys -->
+  <div class="transport" role="group" aria-label="Transport">
+    <button
+      type="button"
+      class="rec"
+      class:pulsing={isRecording || countInBeat > 0}
+      aria-pressed={isRecording}
+      aria-label={countInBeat > 0
+        ? `Recording count-in, beat ${countInBeat}`
+        : isRecording
+          ? 'Stop recording'
+          : 'Start recording'}
+      onclick={() => withSound(onRec)}
+    >
+      {#if countInBeat > 0}
+        <span class="rec-count">{countInBeat}</span>
+      {:else}
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span>REC</span>
+      {/if}
+    </button>
 
-      <div class="status" role="status" aria-live="polite" title={statusText}>
-        <span class="status-text">{statusText || 'SYSTEM READY'}</span>
-        <span class="cursor" aria-hidden="true"></span>
-      </div>
-    </div>
+    <button
+      type="button"
+      class="transport-btn"
+      class:playing={isPlaying}
+      aria-pressed={isPlaying}
+      onclick={() => withSound(onPlayStop)}
+    >
+      <span class="glyph" class:stop={isPlaying} aria-hidden="true"></span>
+      <span>{isPlaying ? 'STOP' : 'PLAY'}</span>
+    </button>
+
+    <button
+      type="button"
+      class="metro"
+      aria-pressed={metronome}
+      aria-label="Metronome"
+      onclick={() => withSound(onToggleMetronome)}
+    >
+      <span class="led" class:on={metronome} aria-hidden="true"></span>
+      <span>CLICK</span>
+    </button>
   </div>
 </header>
 
 <style>
   .topbar {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(148px, 0.9fr) auto minmax(282px, 1.48fr) minmax(194px, 1.05fr);
-    gap: 10px;
+    display: flex;
     align-items: center;
-    min-height: 60px;
-    padding: 8px 13px;
-    border-radius: 4px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.45), transparent 52%),
-      var(--kt-aluminum);
-    color: var(--kt-charcoal);
-    font-family: var(--kt-font-mono);
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--kt-hairline);
+    color: var(--kt-ink);
+    font-family: var(--kt-font-sans);
   }
+
+  /* Desktop: strict 4-column grid — statusText changes absorb into the 1fr
+     column and can never nudge the presets, engine pill or transport. */
+  @media (min-width: 821px) {
+    .topbar {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+    }
+  }
+
+  /* --- Brand + grille --- */
 
   .brand {
     display: flex;
+    align-items: center;
+    gap: 10px;
     min-width: 0;
-    flex-direction: column;
-    gap: 6px;
+    order: 1;
   }
 
-  .brand-top {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-  }
-
-  .model-tag {
-    display: inline-flex;
-    align-items: center;
-    height: 19px;
-    padding: 0 6px;
-    border-radius: 2px;
-    background: var(--kt-charcoal);
-    color: var(--kt-cream);
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.14em;
+  .brand-dot {
+    width: 8px;
+    height: 8px;
     flex: none;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+    border-radius: 50%;
+    background: var(--kt-signal);
   }
 
-  .zone {
-    overflow: hidden;
-    color: rgb(28 28 30 / 0.72);
-    font-size: 8.5px;
+  .model {
+    color: var(--kt-ink);
+    font-size: 18px;
     font-weight: 600;
+    letter-spacing: -0.02em;
     line-height: 1;
-    letter-spacing: 0.09em;
-    text-overflow: ellipsis;
-    text-transform: uppercase;
     white-space: nowrap;
   }
 
   .brand-sub {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-  }
-
-  .rev {
-    color: rgb(28 28 30 / 0.42);
-    font-size: 8px;
-    font-weight: 600;
+    color: var(--kt-muted);
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
     line-height: 1;
-    letter-spacing: 0.14em;
     white-space: nowrap;
   }
 
-  .section-cell {
-    min-width: 0;
-    padding-left: 10px;
-    border-left: 1px solid var(--kt-hairline);
-    box-shadow: inset 1px 0 0 var(--kt-edge-light);
-  }
-
-  .micro-label {
-    display: block;
-    margin-bottom: 4px;
-    color: rgb(28 28 30 / 0.48);
-    font-size: 8.5px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-
-  .ticks {
-    display: flex;
-    align-items: flex-end;
-    gap: 2.5px;
-    height: 6px;
-  }
-
-  .ticks span {
-    width: 1px;
-    height: 2.5px;
-    background: rgb(28 28 30 / 0.25);
-  }
-
-  .ticks span.major {
-    height: 6px;
-    background: rgb(28 28 30 / 0.52);
-  }
-
-  .transport {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .rec {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    height: 30px;
-    min-width: 58px;
-    padding: 0 9px;
-    border: 1px solid rgb(28 28 30 / 0.52);
-    border-radius: 3px;
-    background: linear-gradient(180deg, #ff5d14 0%, var(--kt-signal) 100%);
-    color: var(--kt-cream);
-    font-family: var(--kt-font-mono);
-    font-size: 9.5px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.34),
-      inset 0 -2px 0 rgb(28 28 30 / 0.28),
-      0 1px 2px rgb(28 28 30 / 0.2);
-    transition:
-      transform var(--kt-press-duration) var(--kt-ease-out),
-      box-shadow var(--kt-press-duration) var(--kt-ease-out),
-      filter 140ms var(--kt-ease-out);
-  }
-
-  .rec:active {
-    transform: translateY(1px) scale(0.98);
-    box-shadow: inset 0 2px 3px rgb(28 28 30 / 0.35);
-  }
-
-  .rec.pulsing {
-    animation: rec-pulse 1.1s ease-in-out infinite;
-  }
-
-  .rec.pulsing .rec-dot {
-    animation: rec-blink 0.55s steps(2, end) infinite;
-  }
-
-  .rec-dot {
-    width: 5.5px;
-    height: 5.5px;
-    border-radius: 50%;
-    background: var(--kt-cream);
-    box-shadow: 0 0 4px rgb(245 243 238 / 0.8);
-  }
-
-  .rec-count {
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0;
-  }
-
-  .transport-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 30px;
-    min-width: 66px;
-    padding: 0 10px;
-    border: 1px solid rgb(28 28 30 / 0.85);
-    border-radius: 3px;
-    background: linear-gradient(180deg, #2b2b2e 0%, var(--kt-charcoal) 100%);
-    color: var(--kt-cream);
-    font-family: var(--kt-font-mono);
-    font-size: 9.5px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.16),
-      inset 0 -2px 0 rgb(0 0 0 / 0.45),
-      0 1px 2px rgb(28 28 30 / 0.22);
-    transition:
-      transform var(--kt-press-duration) var(--kt-ease-out),
-      box-shadow var(--kt-press-duration) var(--kt-ease-out),
-      background-color 140ms var(--kt-ease-out);
-  }
-
-  .transport-btn:active {
-    transform: translateY(1px) scale(0.98);
-    box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.55);
-  }
-
-  .transport-btn.playing {
-    color: var(--kt-phosphor);
-    border-color: rgb(28 28 30 / 0.95);
-    box-shadow:
-      inset 0 1px 0 rgb(228 241 232 / 0.18),
-      inset 0 -2px 0 rgb(0 0 0 / 0.55),
-      0 0 0 1px rgb(28 28 30 / 0.18);
-  }
-
-  .glyph {
-    width: 0;
-    height: 0;
-    border-top: 4px solid transparent;
-    border-bottom: 4px solid transparent;
-    border-left: 6.5px solid currentColor;
-  }
-
-  .glyph.stop {
-    width: 6.5px;
-    height: 6.5px;
-    border: 0;
-    background: currentColor;
-  }
-
-  .metro {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 9px;
-    border: 1px solid var(--kt-hairline);
-    border-radius: 3px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.44), transparent 58%),
-      var(--kt-aluminum);
-    color: rgb(28 28 30 / 0.75);
-    font-family: var(--kt-font-mono);
-    font-size: 9px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark),
-      0 1px 1px rgb(28 28 30 / 0.1);
-    transition:
-      transform var(--kt-press-duration) var(--kt-ease-out),
-      background-color 140ms var(--kt-ease-out),
-      box-shadow var(--kt-press-duration) var(--kt-ease-out);
-  }
-
-  .metro:active {
-    transform: translateY(1px) scale(0.98);
-  }
-
-  .metro[aria-pressed='true'] {
-    background: var(--kt-cream);
-    color: var(--kt-charcoal);
-    box-shadow: inset 0 2px 3px var(--kt-edge-dark);
-  }
-
-  .led {
-    width: 5.5px;
-    height: 5.5px;
-    flex: none;
-    border-radius: 50%;
-    background: rgb(28 28 30 / 0.22);
-    box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.35);
-  }
-
-  .led.on {
-    background: var(--kt-signal);
-    box-shadow:
-      0 0 5px rgb(255 77 0 / 0.8),
-      0 0 0 1px rgb(28 28 30 / 0.25);
-  }
-
-  .led.live {
-    background: var(--kt-phosphor);
-    box-shadow:
-      0 0 5px rgb(228 241 232 / 0.85),
-      0 0 0 1px rgb(28 28 30 / 0.3);
-  }
-
-  .preset-group {
+  .grille {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    overflow: hidden;
-    border: 1px solid rgb(28 28 30 / 0.22);
-    border-radius: 3px;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark),
-      0 1px 1px rgb(28 28 30 / 0.08);
+    grid-template-columns: repeat(5, 3.5px);
+    gap: 4px;
+    margin-left: 8px;
+    flex: none;
+  }
+
+  .grille i {
+    width: 3.5px;
+    height: 3.5px;
+    border-radius: 50%;
+    background: #c7c4bc;
+  }
+
+  /* --- Preset pill track --- */
+
+  .preset-track {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--kt-well);
+    order: 2;
   }
 
   .preset {
     position: relative;
-    height: 30px;
-    min-width: 0;
-    overflow: hidden;
-    padding: 0 5px 0 11px;
+    height: 36px;
+    padding: 0 14px 0 22px;
     border: 0;
-    border-right: 1px solid var(--kt-hairline);
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.42), transparent 58%),
-      var(--kt-aluminum);
-    color: rgb(28 28 30 / 0.74);
-    font-family: var(--kt-font-mono);
-    font-size: 9px;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 12.5px;
     font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.03em;
-    text-overflow: ellipsis;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     white-space: nowrap;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
-      background-color 140ms var(--kt-ease-out),
-      color 140ms var(--kt-ease-out),
-      transform var(--kt-press-duration) var(--kt-ease-out);
-  }
-
-  .preset:last-child {
-    border-right: 0;
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
   }
 
   .preset::before {
     content: '';
     position: absolute;
     top: 50%;
-    left: 5px;
-    width: 4px;
-    height: 4px;
-    margin-top: -2px;
+    left: 9px;
+    width: 5px;
+    height: 5px;
+    margin-top: -2.5px;
     border-radius: 50%;
     background: var(--kt-signal);
-    box-shadow: 0 0 5px rgb(255 77 0 / 0.85);
     opacity: 0;
-    transition: opacity 140ms var(--kt-ease-out);
+    transition: opacity 150ms var(--kt-ease-out);
   }
 
   .preset[aria-pressed='true'] {
-    background: linear-gradient(180deg, #27272a 0%, var(--kt-charcoal) 100%);
+    background: var(--kt-ink);
     color: var(--kt-cream);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.12),
-      inset 0 -1px 0 rgb(0 0 0 / 0.5);
   }
 
   .preset[aria-pressed='true']::before {
@@ -517,126 +272,274 @@
   }
 
   .preset:active {
-    transform: translateY(0.5px);
+    transform: translateY(1px) scale(0.97);
   }
 
-  .engine-row {
+  /* --- Engine pill + status whisper --- */
+
+  .engine-group {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 10px;
+    width: 100%;
     min-width: 0;
+    justify-self: start;
+    order: 3;
   }
 
-  .engine-btn {
+  .engine-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    justify-content: center;
+    gap: 8px;
+    width: 78px;
     flex: none;
-    height: 30px;
-    padding: 0 8px;
-    border: 1px solid var(--kt-hairline);
-    border-radius: 3px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.42), transparent 58%),
-      var(--kt-aluminum);
-    color: rgb(28 28 30 / 0.76);
-    font-family: var(--kt-font-mono);
-    font-size: 9px;
+    height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--kt-well);
+    color: var(--kt-ink);
+    font-family: var(--kt-font-sans);
+    font-size: 12px;
     font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     white-space: nowrap;
     cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark),
-      0 1px 1px rgb(28 28 30 / 0.08);
+    -webkit-tap-highlight-color: transparent;
     transition:
-      background-color 140ms var(--kt-ease-out),
-      transform var(--kt-press-duration) var(--kt-ease-out);
+      background-color 150ms var(--kt-ease-out),
+      transform 110ms var(--kt-ease-out);
   }
 
-  .engine-btn:active {
-    transform: translateY(1px) scale(0.98);
+  .engine-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: #8a8985;
+    transition: background-color 150ms var(--kt-ease-out);
   }
 
-  .engine-btn[aria-pressed='true'] {
-    background: var(--kt-charcoal);
-    color: var(--kt-cream);
-    border-color: rgb(28 28 30 / 0.8);
-    box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.5);
+  .engine-dot.live {
+    background: var(--kt-mint);
   }
 
-  .status {
-    position: relative;
+  .engine-pill:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  /* Machined readout slot — fixed footprint, the whisper ellipsizes inside. */
+  .status-slot {
     display: flex;
-    flex: 1;
     align-items: center;
-    gap: 4px;
+    flex: 1 1 0%;
     min-width: 0;
-    height: 30px;
-    overflow: hidden;
-    padding: 0 8px;
-    border: 1px solid rgb(28 28 30 / 0.62);
-    border-radius: 3px;
-    background: var(--kt-oled);
-    color: var(--kt-phosphor);
-    box-shadow:
-      inset 0 1px 4px rgb(0 0 0 / 0.82),
-      0 1px 0 rgb(255 255 255 / 0.32);
+    max-width: 260px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 6px;
+    background: var(--kt-well);
   }
 
-  .status::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: repeating-linear-gradient(
-      0deg,
-      rgb(228 241 232 / 0.04) 0 1px,
-      transparent 1px 3px
-    );
-  }
-
-  .status-text {
-    position: relative;
-    z-index: 1;
+  .status-whisper {
     min-width: 0;
+    width: 100%;
     overflow: hidden;
-    font-size: 9.5px;
+    color: var(--kt-muted);
+    font-family: var(--kt-font-mono);
+    font-size: 11.5px;
     font-weight: 500;
     line-height: 1;
-    letter-spacing: 0.04em;
     text-overflow: ellipsis;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
-  .cursor {
-    position: relative;
-    z-index: 1;
-    width: 3.5px;
-    height: 9px;
+  /* --- Labeled tactile transport keys --- */
+
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    order: 4;
+  }
+
+  .rec,
+  .transport-btn,
+  .metro {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    border-radius: 6px;
+    font-family: var(--kt-font-sans);
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform 110ms var(--kt-ease-out),
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
+  }
+
+  .rec:active,
+  .transport-btn:active,
+  .metro:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  .rec {
+    gap: 7px;
+    width: 78px;
     flex: none;
-    background: var(--kt-phosphor);
-    opacity: 0.85;
-    animation: cursor-blink 1.1s steps(2, end) infinite;
+    padding: 0 12px;
+    border: 0;
+    background: linear-gradient(180deg, #ff5d14 0%, var(--kt-signal) 100%);
+    color: var(--kt-cream);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      0 2px 0 #c93d00;
+  }
+
+  .rec:active {
+    box-shadow: 0 1px 0 #c93d00;
+  }
+
+  .rec-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--kt-cream);
+  }
+
+  .rec-count {
+    font-family: var(--kt-font-mono);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .rec.pulsing {
+    animation: rec-pulse 1.1s ease-in-out infinite;
+  }
+
+  .transport-btn {
+    gap: 8px;
+    width: 88px;
+    flex: none;
+    padding: 0 14px;
+    border: 0;
+    background: linear-gradient(180deg, #2b2b2e 0%, var(--kt-charcoal) 100%);
+    color: var(--kt-cream);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.16),
+      0 2px 0 #09090b;
+  }
+
+  .transport-btn:active {
+    box-shadow: 0 1px 0 #09090b;
+  }
+
+  .transport-btn.playing {
+    color: var(--kt-phosphor);
+  }
+
+  /* Fixed 8×10 slot — PLAY triangle and STOP square share one footprint,
+     so the label never shifts a single pixel on toggle. */
+  .glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 8px;
+    height: 10px;
+    flex: none;
+  }
+
+  .glyph::before {
+    content: '';
+    width: 0;
+    height: 0;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 7px solid currentColor;
+  }
+
+  .glyph.stop::before {
+    width: 8px;
+    height: 8px;
+    border: 0;
+    border-radius: 1px;
+    background: currentColor;
+  }
+
+  .metro {
+    gap: 7px;
+    width: 86px;
+    flex: none;
+    padding: 0 12px;
+    border: 1px solid #d4d1c9;
+    background: var(--kt-key);
+    color: rgb(24 24 26 / 0.78);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    box-shadow: 0 2px 0 #d0cdc5;
+  }
+
+  /* Latched: sunk into the panel while the click track runs. */
+  .metro[aria-pressed='true'] {
+    background: var(--kt-well);
+    color: var(--kt-ink);
+    box-shadow: inset 0 1px 2px rgb(24 24 26 / 0.14);
+  }
+
+  .metro:active {
+    box-shadow: 0 1px 0 #d0cdc5;
+  }
+
+  .led {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: rgb(24 24 26 / 0.22);
+    transition: background-color 150ms var(--kt-ease-out);
+  }
+
+  .led.on {
+    background: var(--kt-signal);
   }
 
   @media (hover: hover) and (pointer: fine) {
+    .preset:not([aria-pressed='true']):hover,
+    .engine-pill:hover,
+    .metro:not([aria-pressed='true']):hover {
+      background: var(--kt-cream);
+    }
+
+    .preset:not([aria-pressed='true']):hover {
+      color: var(--kt-ink);
+    }
+
     .rec:hover {
-      filter: brightness(1.06);
+      filter: brightness(1.05);
     }
 
     .transport-btn:hover {
-      background: linear-gradient(180deg, #35353a 0%, #242428 100%);
+      background: linear-gradient(180deg, #35353a 0%, #232326 100%);
     }
 
-    .metro:hover,
-    .engine-btn:not([aria-pressed='true']):hover,
-    .preset:not([aria-pressed='true']):hover {
-      background: var(--kt-cream);
-      color: var(--kt-charcoal);
+    .metro[aria-pressed='true']:hover {
+      background: var(--kt-key);
     }
   }
 
@@ -644,82 +547,61 @@
     0%,
     100% {
       box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.34),
-        inset 0 -2px 0 rgb(28 28 30 / 0.28),
-        0 0 0 1px rgb(255 77 0 / 0.22),
-        0 0 5px rgb(255 77 0 / 0.38);
+        0 2px 0 #c93d00,
+        0 0 0 0 rgb(255 77 0 / 0.30);
     }
     50% {
       box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.44),
-        inset 0 -2px 0 rgb(28 28 30 / 0.28),
-        0 0 0 2px rgb(255 77 0 / 0.26),
-        0 0 12px rgb(255 77 0 / 0.72);
+        0 2px 0 #c93d00,
+        0 0 0 3px rgb(255 77 0 / 0.20);
     }
   }
 
-  @keyframes rec-blink {
-    0%,
-    49% {
-      opacity: 1;
-    }
-    50%,
-    100% {
-      opacity: 0.35;
-    }
-  }
-
-  @keyframes cursor-blink {
-    0%,
-    49% {
-      opacity: 0.85;
-    }
-    50%,
-    100% {
-      opacity: 0.15;
-    }
-  }
-
-  @media (max-width: 980px) {
+  /* <=820px: wrap into two clean rows (brand + transport, presets + engine). */
+  @media (max-width: 820px) {
     .topbar {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .section-cell {
-      padding-left: 0;
-      border-left: 0;
-      box-shadow: none;
-    }
-
-    .brand {
-      grid-column: 1;
-    }
-
-    .transport-cell {
-      grid-column: 2;
-    }
-
-    .preset-block,
-    .engine-block {
-      grid-column: 1 / -1;
-    }
-  }
-
-  @media (max-width: 560px) {
-    .topbar {
-      grid-template-columns: 1fr;
-    }
-
-    .brand,
-    .transport-cell,
-    .preset-block,
-    .engine-block {
-      grid-column: 1;
-    }
-
-    .transport,
-    .engine-row {
       flex-wrap: wrap;
+      row-gap: 10px;
+    }
+
+    .transport {
+      order: 2;
+      margin-left: auto;
+    }
+
+    .preset-track {
+      order: 3;
+    }
+
+    .engine-group {
+      order: 4;
+      flex: 1 1 auto;
+    }
+  }
+
+  /* <=520px: preset and transport rows span edge-to-edge — no trailing gaps. */
+  @media (max-width: 520px) {
+    .preset-track {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .preset {
+      text-align: center;
+      padding: 0 8px 0 18px;
+    }
+
+    .transport {
+      width: 100%;
+    }
+
+    .rec,
+    .transport-btn,
+    .metro {
+      flex: 1 1 0%;
+      width: auto;
+      min-width: 0;
     }
   }
 </style>

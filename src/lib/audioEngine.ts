@@ -194,6 +194,8 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
   let lastScheduled: { step: number; time: number } | null = null;
   /** Step already queued in Tone's lookahead that should not be scheduled twice. */
   let skipStepOnce: number | null = null;
+  /** Steps queued in Tone's lookahead with their exact Web Audio speaker times. */
+  let scheduledSteps: Array<{ step: number; time: number; dur: number }> = [];
 
   const params: SynthParams = {
     bpm: 118,
@@ -267,6 +269,35 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
 
   function advanceStep(step: number): number {
     return wrapToLoop(step + 1);
+  }
+
+  /**
+   * Sample-accurate playhead derived from the Web Audio clock: finds the
+   * latest step whose exact speaker time has arrived and interpolates toward
+   * the next step using the ACTUAL scheduled gap (tracks swing + live BPM).
+   * Called with the speaker clock (`Tone.immediate()`); `Tone.now()` includes
+   * the ~100ms lookahead and would keep the playhead a step ahead of the sound.
+   */
+  function computeAudioPlayhead(now: number): { step: number; fractional: number } {
+    if (scheduledSteps.length === 0) {
+      return { step: playheadStep, fractional: playheadStep };
+    }
+    let idx = -1;
+    for (let i = scheduledSteps.length - 1; i >= 0; i--) {
+      if (scheduledSteps[i].time <= now) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) {
+      // Lookahead queued, but the first step has not reached speaker time yet.
+      return { step: playheadStep, fractional: playheadStep };
+    }
+    const entry = scheduledSteps[idx];
+    const next = scheduledSteps[idx + 1];
+    const actualDur = next && next.time > entry.time ? next.time - entry.time : entry.dur;
+    const frac = Math.min(0.999, Math.max(0, (now - entry.time) / Math.max(0.01, actualDur)));
+    return { step: entry.step, fractional: entry.step + frac };
   }
 
   function playVoxSlice(index: number, time: number, velocity: number, durSec: number): void {
@@ -581,8 +612,17 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
       if (!alreadyQueued) {
         // Tone may have queued this step in its lookahead before the seek.
         onStep(time, step);
+        // Record the exact speaker time so the OLED playhead can be derived
+        // sample-accurately from the Web Audio clock (never set playheadStep
+        // here: this callback runs inside the lookahead window).
+        scheduledSteps.push({ step, time, dur: 60 / params.bpm / 4 });
+        while (scheduledSteps.length > 0 && scheduledSteps[0].time < time - 2.0) {
+          scheduledSteps.shift();
+        }
+        if (scheduledSteps.length > 16) {
+          scheduledSteps.splice(0, scheduledSteps.length - 16);
+        }
       }
-      playheadStep = step;
       currentStep = advanceStep(step);
       lastScheduled = { step, time };
     }, '16n', 0);
@@ -718,6 +758,7 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
       const next = clampInt(step, 0, STEPS_PER_PATTERN - 1);
       const queued = lastScheduled?.step === next && lastScheduled.time > Tone.immediate() + 0.001;
       skipStepOnce = queued ? next : null;
+      scheduledSteps = [];
       currentStep = next;
       playheadStep = next;
     },
@@ -727,11 +768,20 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
       loopStartStep = range.start;
       loopEndStep = range.end;
       skipStepOnce = null;
-      if (currentStep < loopStartStep || currentStep >= loopEndStep) {
+      const clampedCurrent = currentStep < loopStartStep || currentStep >= loopEndStep;
+      const clampedPlayhead = playheadStep < loopStartStep || playheadStep >= loopEndStep;
+      if (clampedCurrent) {
         currentStep = loopStartStep;
       }
-      if (playheadStep < loopStartStep || playheadStep >= loopEndStep) {
+      if (clampedPlayhead) {
         playheadStep = loopStartStep;
+      }
+      // Prune lookahead entries outside the new range (clear all when the
+      // current or playhead step was clamped into it).
+      if (clampedCurrent || clampedPlayhead) {
+        scheduledSteps = [];
+      } else {
+        scheduledSteps = scheduledSteps.filter((e) => e.step >= loopStartStep && e.step < loopEndStep);
       }
     },
 
@@ -745,20 +795,37 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
     },
 
     play() {
+      scheduledSteps = [];
       skipStepOnce = null;
+      currentStep = wrapToLoop(playheadStep);
       void Tone.getTransport().start();
     },
 
     pause() {
+      // Freeze on the exact beat currently heard, so resume never skips steps.
+      const ph = computeAudioPlayhead(Tone.immediate());
+      playheadStep = ph.step;
+      currentStep = ph.step;
+      scheduledSteps = [];
       skipStepOnce = null;
       Tone.getTransport().pause();
     },
 
     toggle() {
       const transport = Tone.getTransport();
-      skipStepOnce = null;
-      if (transport.state === 'started') transport.pause();
-      else void transport.start();
+      if (transport.state === 'started') {
+        const ph = computeAudioPlayhead(Tone.immediate());
+        playheadStep = ph.step;
+        currentStep = ph.step;
+        scheduledSteps = [];
+        skipStepOnce = null;
+        transport.pause();
+      } else {
+        scheduledSteps = [];
+        skipStepOnce = null;
+        currentStep = wrapToLoop(playheadStep);
+        void transport.start();
+      }
     },
 
     playNote(midi: number, velocity = 0.8, duration: number | string = '8n') {
@@ -860,8 +927,20 @@ export function createAudioEngine(options: { mode?: EngineMode } = {}): KyutaiAu
 
       const transport = Tone.getTransport();
       const stepDur = 60 / params.bpm / 4;
-      const activeStep = playheadStep;
-      const activeBar = Math.floor(activeStep / 16);
+      // Sample-accurate playhead: while playing, interpolate from the exact
+      // Web Audio speaker times of the scheduled steps; when paused, freeze on
+      // the integer step stored at pause time.
+      let activeStep: number;
+      let activeBar: number;
+      if (transport.state === 'started') {
+        const ph = computeAudioPlayhead(Tone.immediate());
+        playheadStep = ph.step;
+        activeStep = Math.min(63.999, Math.max(0, ph.fractional));
+        activeBar = Math.floor(ph.step / 16);
+      } else {
+        activeStep = playheadStep;
+        activeBar = Math.floor(playheadStep / 16);
+      }
 
       const age = Tone.now() - lastNote.at;
       const fresh = lastNote.midi !== null && age >= 0 && age < stepDur * 2.5;

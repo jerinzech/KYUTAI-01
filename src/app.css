@@ -1,41 +1,55 @@
 @import 'tailwindcss';
 
 /* ------------------------------------------------------------------ */
-/* KT-01 // palette + material tokens                                  */
+/* KT-01 // Teenage Engineering unibody material tokens               */
 /* ------------------------------------------------------------------ */
 
 :root {
   /* Surfaces */
-  --kt-aluminum: #e8e6e1;
-  --kt-aluminum-hi: #f1efe9;
-  --kt-aluminum-lo: #dddad3;
-  --kt-desk: #cfcbc4;
-  --kt-cream: #f5f3ee;
+  --kt-desk: #e2e0da;
+  --kt-aluminum: #efeee9;
+  --kt-aluminum-hi: #f5f4f0;
+  --kt-aluminum-lo: #e4e2db;
+  --kt-well: #e4e2db;
+  --kt-key: #f8f7f3;
+  --kt-cream: #f8f7f3;
 
-  /* Accents */
+  /* Ink & hairlines */
+  --kt-ink: #18181a;
+  --kt-charcoal: #18181a;
+  --kt-muted: #6e6d6a;
+  --kt-hairline: rgb(24 24 26 / 0.10);
+  --kt-edge-light: rgb(255 255 255 / 0.85);
+  --kt-edge-dark: rgb(24 24 26 / 0.14);
+
+  /* Accents (synchronized with the OLED vector display) */
+  --kt-blue: #2f7cf6;
+  --kt-mint: #23a57d;
+  --kt-ochre: #d99326;
   --kt-signal: #ff4d00;
-  --kt-charcoal: #1c1c1e;
 
   /* Display */
-  --kt-oled: #0b0c0b;
-  --kt-phosphor: #e4f1e8;
-
-  /* Machined edges */
-  --kt-edge-light: rgb(255 255 255 / 0.78);
-  --kt-edge-dark: rgb(28 28 30 / 0.22);
-  --kt-hairline: rgb(28 28 30 / 0.17);
+  --kt-oled: #050506;
+  --kt-phosphor: #f4f4f2;
 
   /* Typography */
+  --kt-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --kt-font-display: var(--kt-font-sans);
   --kt-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
-  --kt-font-display: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
 
-  /* Motion */
-  --kt-press-duration: 90ms;
+  /* Motion & radius */
+  --kt-press-duration: 85ms;
   --kt-press-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --kt-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @theme inline {
+  --color-ink: var(--kt-ink);
+  --color-well: var(--kt-well);
+  --color-key: var(--kt-key);
+  --color-blue: var(--kt-blue);
+  --color-mint: var(--kt-mint);
+  --color-ochre: var(--kt-ochre);
   --color-aluminum: var(--kt-aluminum);
   --color-desk: var(--kt-desk);
   --color-cream: var(--kt-cream);
@@ -45,9 +59,9 @@
   --color-phosphor: var(--kt-phosphor);
 
   --font-mono: var(--kt-font-mono);
-  --font-sans: var(--kt-font-display);
+  --font-sans: var(--kt-font-sans);
 
-  --radius-kt: 0.375rem;
+  --radius-kt: 0.5rem;
 }
 
 /* ------------------------------------------------------------------ */
@@ -58,15 +72,16 @@
   html {
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
     background-color: var(--kt-desk);
-    background-image: radial-gradient(ellipse 85% 75% at 50% 34%, #d7d3cc 0%, #ccc7bf 68%, #c2bdb5 100%);
-    color: var(--kt-charcoal);
-    font-family: var(--kt-font-display);
+    color: var(--kt-ink);
+    font-family: var(--kt-font-sans);
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -92,33 +107,30 @@
     color: inherit;
   }
 
-  /* Thin, machined scrollbars */
+  /* Controls only — never on body text. Kills tap-highlight flashes,
+     long-press text selection and the 300ms tap delay. */
+  button,
+  [role='button'],
+  .knob .dial {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Thin, quiet scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(28 28 30 / 0.28) transparent;
+    scrollbar-color: rgb(24 24 26 / 0.22) transparent;
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Subtle noise texture                                                */
-/* ------------------------------------------------------------------ */
-
-.kt-noise {
-  position: relative;
-  isolation: isolate;
-}
-
-.kt-noise::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.04;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.65'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
+/* Coarse pointers: never let iOS Safari auto-zoom into sub-16px inputs. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -133,134 +145,19 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Machined 1px bevels                                                 */
+/* Shared surfaces                                                     */
 /* ------------------------------------------------------------------ */
 
-/* Raised panel / faceplate */
-.kt-bevel-raised {
-  border: 1px solid var(--kt-hairline);
-  box-shadow:
-    inset 0 1px 0 var(--kt-edge-light),
-    inset 0 -1px 0 var(--kt-edge-dark),
-    0 1px 1px rgb(28 28 30 / 0.08),
-    0 6px 18px -12px rgb(28 28 30 / 0.45);
-}
-
-/* Recessed well / inset display */
+/* Recessed machined well — used by the OLED bezel. */
 .kt-bevel-inset {
   border: 1px solid var(--kt-hairline);
-  box-shadow:
-    inset 0 1px 2px var(--kt-edge-dark),
-    inset 0 -1px 0 var(--kt-edge-light);
+  box-shadow: inset 0 1px 2px rgb(24 24 26 / 0.08);
 }
 
-/* Single hairline divider with a light lower lip */
-.kt-hairline {
-  border-top: 1px solid var(--kt-hairline);
-  box-shadow: inset 0 1px 0 var(--kt-edge-light);
-}
-
-/* ------------------------------------------------------------------ */
-/* Tactile controls                                                    */
-/* ------------------------------------------------------------------ */
-
-.kt-btn {
-  --kt-btn-face: var(--kt-aluminum);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--kt-hairline);
-  border-radius: var(--radius-kt);
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), transparent 55%), var(--kt-btn-face);
-  color: var(--kt-charcoal);
-  font-family: var(--kt-font-mono);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  box-shadow:
-    inset 0 1px 0 var(--kt-edge-light),
-    inset 0 -1px 0 var(--kt-edge-dark),
-    0 1px 1px rgb(28 28 30 / 0.12);
-  transform: translateY(0);
-  transition:
-    transform var(--kt-press-duration) var(--kt-press-ease),
-    box-shadow var(--kt-press-duration) var(--kt-press-ease),
-    background-color 140ms ease;
-}
-
-.kt-btn:hover {
-  --kt-btn-face: var(--kt-cream);
-}
-
-.kt-btn:active,
-.kt-btn[data-pressed='true'],
-.kt-btn[aria-pressed='true'] {
-  transform: translateY(1px);
-  background: var(--kt-btn-face);
-  box-shadow:
-    inset 0 2px 3px var(--kt-edge-dark),
-    inset 0 -1px 0 rgb(255 255 255 / 0.28);
-}
-
-.kt-btn:disabled,
-.kt-btn[aria-disabled='true'] {
-  cursor: not-allowed;
-  opacity: 0.45;
-  transform: none;
-}
-
-/* Square synth key / drum pad */
-.kt-pad {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--kt-hairline);
-  border-radius: calc(var(--radius-kt) - 1px);
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.35), transparent 60%), var(--kt-aluminum);
-  box-shadow:
-    inset 0 1px 0 var(--kt-edge-light),
-    inset 0 -1px 0 var(--kt-edge-dark),
-    0 2px 3px -2px rgb(28 28 30 / 0.4);
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    transform var(--kt-press-duration) var(--kt-press-ease),
-    box-shadow var(--kt-press-duration) var(--kt-press-ease);
-}
-
-.kt-pad:active,
-.kt-pad[data-active='true'] {
-  transform: translateY(1px) scale(0.985);
-  box-shadow:
-    inset 0 2px 4px var(--kt-edge-dark),
-    inset 0 -1px 0 rgb(255 255 255 / 0.2);
-}
-
-/* Small LED indicator */
-.kt-led {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  background: var(--kt-signal);
-  box-shadow:
-    0 0 0 1px rgb(28 28 30 / 0.25),
-    0 0 6px 1px rgb(255 77 0 / 0.55);
-}
-
-/* OLED / phosphor display surface */
+/* OLED display surface — clean, no phosphor glow. */
 .kt-oled {
   background-color: var(--kt-oled);
   color: var(--kt-phosphor);
-  border: 1px solid rgb(28 28 30 / 0.65);
+  border: 1px solid rgb(24 24 26 / 0.45);
   border-radius: var(--radius-kt);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    inset 0 0 24px rgb(0 0 0 / 0.65);
-  text-shadow: 0 0 8px rgb(228 241 232 / 0.28);
 }

@@ -27,10 +27,10 @@
     const angle = ((-135 + (index / 12) * 270) * Math.PI) / 180;
     const major = index % 3 === 0;
     return {
-      x1: 28 + Math.sin(angle) * (major ? 20.5 : 21.5),
-      y1: 28 - Math.cos(angle) * (major ? 20.5 : 21.5),
-      x2: 28 + Math.sin(angle) * 26,
-      y2: 28 - Math.cos(angle) * 26,
+      x1: 38 + Math.sin(angle) * (major ? 29 : 30.5),
+      y1: 38 - Math.cos(angle) * (major ? 29 : 30.5),
+      x2: 38 + Math.sin(angle) * 35,
+      y2: 38 - Math.cos(angle) * 35,
       major
     };
   });
@@ -38,6 +38,8 @@
   let dragging = $state(false);
   let lastY = 0;
   let lastValue = 0;
+  let activePointerId: number | null = null;
+  let dialEl: HTMLElement | null = null;
 
   const normalized = $derived(
     max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0
@@ -67,6 +69,15 @@
     dragging = true;
     lastY = event.clientY;
     lastValue = value;
+    activePointerId = event.pointerId;
+    dialEl = dial;
+    /* Capture keeps the drag alive when the pointer drifts over the OLED
+       canvas or off the dial — pointermove still bubbles to window. */
+    try {
+      dial.setPointerCapture(event.pointerId);
+    } catch {
+      /* best-effort: window listeners carry the drag either way */
+    }
     event.preventDefault();
   }
 
@@ -83,6 +94,15 @@
   function handleWindowPointerEnd() {
     if (!dragging) return;
     dragging = false;
+    if (dialEl && activePointerId !== null && dialEl.hasPointerCapture(activePointerId)) {
+      try {
+        dialEl.releasePointerCapture(activePointerId);
+      } catch {
+        /* pointer already released */
+      }
+    }
+    activePointerId = null;
+    dialEl = null;
   }
 
   $effect(() => {
@@ -157,7 +177,7 @@
     ondblclick={reset}
     onwheel={handleWheel}
   >
-    <svg class="ticks" viewBox="0 0 56 56" aria-hidden="true" focusable="false">
+    <svg class="ticks" viewBox="0 0 76 76" aria-hidden="true" focusable="false">
       {#each ticks as tick, index}
         <line
           x1={tick.x1}
@@ -170,9 +190,9 @@
       {/each}
     </svg>
 
+    <div class="socket" aria-hidden="true"></div>
     <div class="cap" aria-hidden="true">
       <span class="notch" style:transform={`rotate(${angle}deg)`}></span>
-      <span class="hub"></span>
     </div>
   </div>
 
@@ -184,8 +204,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
-    width: 82px;
+    gap: 5px;
+    width: 104px;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -193,22 +213,24 @@
   .label {
     max-width: 100%;
     overflow: hidden;
-    color: rgb(28 28 30 / 0.64);
-    font-family: var(--kt-font-mono);
-    font-size: 9px;
-    font-weight: 700;
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 12px;
+    font-weight: 500;
     line-height: 1.1;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.04em;
     text-align: center;
     text-overflow: ellipsis;
-    text-transform: uppercase;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
-  .dial {
+  /* Custom drag surface — owns every axis (overrides the global
+     touch-action: manipulation on controls). */
+  .knob .dial {
     position: relative;
-    width: 56px;
-    height: 56px;
+    width: 76px;
+    height: 76px;
     border-radius: 50%;
     cursor: ns-resize;
     touch-action: none;
@@ -229,64 +251,73 @@
   }
 
   .ticks line {
-    stroke: rgb(28 28 30 / 0.24);
+    stroke: rgb(24 24 26 / 0.16);
     stroke-width: 1;
     stroke-linecap: round;
   }
 
   .ticks line.major {
-    stroke: rgb(28 28 30 / 0.36);
-    stroke-width: 1.2;
+    stroke: rgb(24 24 26 / 0.28);
+    stroke-width: 1.4;
   }
 
   .ticks line.active {
     stroke: var(--knob-accent);
-    stroke-width: 1.5;
+    stroke-width: 2;
   }
 
+  .ticks line.major.active {
+    stroke-width: 2.4;
+  }
+
+  /* Circular machined socket */
+  .socket {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 58px;
+    height: 58px;
+    margin: -29px 0 0 -29px;
+    border-radius: 50%;
+    background: #e3e1da;
+    box-shadow:
+      inset 0 1px 2px rgb(24 24 26 / 0.10),
+      inset 0 -1px 0 rgb(255 255 255 / 0.7);
+  }
+
+  /* Solid matte colored cylindrical cap */
   .cap {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 36px;
-    height: 36px;
-    margin: -18px 0 0 -18px;
-    border: 1px solid rgb(28 28 30 / 0.78);
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 -26px;
     border-radius: 50%;
-    background: radial-gradient(circle at 34% 26%, #5c5c61 0%, #303034 40%, #151517 100%);
+    background:
+      linear-gradient(155deg, rgb(255 255 255 / 0.18) 0%, transparent 55%, rgb(0 0 0 / 0.12) 100%),
+      var(--knob-accent);
     box-shadow:
-      inset 0 1px 1.5px rgb(255 255 255 / 0.3),
-      inset 0 -2px 4px rgb(0 0 0 / 0.7),
-      0 3px 5px rgb(28 28 30 / 0.28);
-    transition: box-shadow 140ms var(--kt-ease-out);
-  }
-
-  .cap::before {
-    content: '';
-    position: absolute;
-    inset: -3.5px;
-    border: 1.25px solid var(--knob-accent);
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
-    opacity: 0.92;
+      0 2px 5px rgb(24 24 26 / 0.20),
+      inset 0 1px 0 rgb(255 255 255 / 0.28);
+    transition: box-shadow 150ms var(--kt-ease-out);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .dial:hover .cap {
       box-shadow:
-        inset 0 1px 2px rgb(255 255 255 / 0.36),
-        inset 0 -2px 4px rgb(0 0 0 / 0.7),
-        0 3px 7px rgb(28 28 30 / 0.35);
+        0 3px 7px rgb(24 24 26 / 0.26),
+        inset 0 1px 0 rgb(255 255 255 / 0.28);
     }
   }
 
   .dragging .cap {
     box-shadow:
-      inset 0 1px 2px rgb(255 255 255 / 0.34),
-      inset 0 -2px 4px rgb(0 0 0 / 0.75),
-      0 1px 3px rgb(28 28 30 / 0.4);
+      0 1px 3px rgb(24 24 26 / 0.30),
+      inset 0 1px 0 rgb(255 255 255 / 0.28);
   }
 
+  /* Crisp pure-white recessed position notch */
   .notch {
     position: absolute;
     inset: 0;
@@ -296,49 +327,28 @@
   .notch::before {
     content: '';
     position: absolute;
-    top: 3.5px;
+    top: 6px;
     left: 50%;
-    width: 2px;
-    height: 9px;
-    margin-left: -1px;
-    border-radius: 1px;
-    background: var(--kt-cream);
-    box-shadow: 0 0 2px rgb(0 0 0 / 0.75);
+    width: 3.5px;
+    height: 14px;
+    margin-left: -1.75px;
+    border-radius: 2px;
+    background: #ffffff;
+    box-shadow: 0 1px 1px rgb(24 24 26 / 0.18);
   }
 
   .dragging .notch {
     transition: none;
   }
 
-  .hub {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 4.5px;
-    height: 4.5px;
-    margin: -2.25px 0 0 -2.25px;
-    border-radius: 50%;
-    background: var(--knob-accent);
-    box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.45);
-    opacity: 0.9;
-  }
-
+  /* Borderless tabular numeric readout */
   .readout {
-    min-width: 42px;
-    padding: 2px 6px;
-    border: 1px solid rgb(28 28 30 / 0.1);
-    border-radius: 2px;
-    background: rgb(28 28 30 / 0.06);
-    box-shadow:
-      inset 0 1px 1.5px rgb(28 28 30 / 0.12),
-      0 1px 0 rgb(255 255 255 / 0.55);
-    color: var(--kt-charcoal);
+    color: var(--kt-ink);
     font-family: var(--kt-font-mono);
-    font-size: 10px;
+    font-size: 14px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
-    font-weight: 700;
     line-height: 1.2;
-    letter-spacing: 0.06em;
     text-align: center;
   }
 </style>

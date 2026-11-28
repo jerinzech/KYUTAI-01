@@ -23,11 +23,22 @@
   }: Props = $props();
 
   const stems: { id: StemId; label: string }[] = [
-    { id: 'bass', label: 'BASS' },
-    { id: 'keys', label: 'KEYS' },
-    { id: 'vox', label: 'VOX' },
-    { id: 'perc', label: 'PERC' }
+    { id: 'bass', label: 'bass' },
+    { id: 'keys', label: 'keys' },
+    { id: 'vox', label: 'vox' },
+    { id: 'perc', label: 'perc' }
   ];
+
+  /* While any solo is engaged, every non-soloed stem is silent — dim their
+     keys + LEDs to match the audio engine and the OLED stem display. */
+  const anySolo = $derived(stems.some((s) => params.stemsSolo[s.id]));
+
+  const stemColors: Record<StemId, string> = {
+    bass: '#2f7cf6',
+    keys: '#23a57d',
+    vox: '#d99326',
+    perc: '#ff4d00'
+  };
 
   let lastPing = 0;
 
@@ -68,159 +79,106 @@
   }
 </script>
 
-<section class="strip kt-bevel-raised" aria-label="Zone C, synth parameters and stem mixer">
-  <div class="section">
-    <div class="section-head">
-      <span class="micro-label">SYNTH PARAMS</span>
-      <span class="hint">DRAG · SHIFT FINE</span>
-    </div>
-
-    <div class="knobs">
-      <RotaryKnob
-        label="BPM"
-        value={params.bpm}
-        min={70}
-        max={160}
-        step={1}
-        defaultValue={112}
-        accentColor="#FF4D00"
-        formatValue={formatBpm}
-        onChange={(value) => changeParam('bpm', value)}
-      />
-      <RotaryKnob
-        label="QUANTIZE"
-        value={params.quantize}
-        min={0}
-        max={100}
-        step={1}
-        defaultValue={75}
-        accentColor="#4FC8C2"
-        formatValue={formatPercent}
-        onChange={(value) => changeParam('quantize', value)}
-      />
-      <RotaryKnob
-        label="RVQ / CRUSH"
-        value={params.rvqCrush}
-        min={0}
-        max={100}
-        step={1}
-        defaultValue={0}
-        accentColor="#E2481C"
-        formatValue={formatRvq}
-        onChange={(value) => changeParam('rvqCrush', value)}
-      />
-      <RotaryKnob
-        label="SPACE"
-        value={params.space}
-        min={0}
-        max={100}
-        step={1}
-        defaultValue={30}
-        accentColor="#B9E7CF"
-        formatValue={formatPercent}
-        onChange={(value) => changeParam('space', value)}
-      />
-    </div>
+<section class="strip" aria-label="Synth parameters and stem mixer">
+  <div class="knobs">
+    <RotaryKnob
+      label="bpm"
+      value={params.bpm}
+      min={70}
+      max={160}
+      step={1}
+      defaultValue={112}
+      accentColor="#2f7cf6"
+      formatValue={formatBpm}
+      onChange={(value) => changeParam('bpm', value)}
+    />
+    <RotaryKnob
+      label="quant"
+      value={params.quantize}
+      min={0}
+      max={100}
+      step={1}
+      defaultValue={75}
+      accentColor="#23a57d"
+      formatValue={formatPercent}
+      onChange={(value) => changeParam('quantize', value)}
+    />
+    <RotaryKnob
+      label="crush"
+      value={params.rvqCrush}
+      min={0}
+      max={100}
+      step={1}
+      defaultValue={0}
+      accentColor="#d99326"
+      formatValue={formatRvq}
+      onChange={(value) => changeParam('rvqCrush', value)}
+    />
+    <RotaryKnob
+      label="space"
+      value={params.space}
+      min={0}
+      max={100}
+      step={1}
+      defaultValue={30}
+      accentColor="#ff4d00"
+      formatValue={formatPercent}
+      onChange={(value) => changeParam('space', value)}
+    />
   </div>
 
-  <div class="section stems-section">
-    <div class="section-head">
-      <span class="micro-label">STEM BUS</span>
-      <span class="hint">CLICK MUTE · S SOLO</span>
-    </div>
+  <div class="stems">
+    {#each stems as stem}
+      {@const muted = params.stemsMuted[stem.id]}
+      {@const solo = params.stemsSolo[stem.id]}
+      {@const isSelected = selectedStem === stem.id}
+      {@const effectivelyMuted = anySolo ? !solo : muted}
+      <div class="stem">
+        <button
+          type="button"
+          class="stem-key"
+          class:muted={effectivelyMuted}
+          class:selected={isSelected}
+          aria-pressed={!muted}
+          aria-label={`${stem.label} ${muted ? 'muted' : 'active'}`}
+          title={`${stem.label}: ${muted ? 'muted' : 'active'} · shift+click to solo`}
+          onclick={(event) => handleStemClick(stem.id, event)}
+        >
+          <span
+            class="stem-led"
+            class:muted={effectivelyMuted}
+            style={`--stem-accent: ${stemColors[stem.id]}`}
+            aria-hidden="true"
+          ></span>
+          <span class="stem-name">{stem.label}</span>
+        </button>
 
-    <div class="stems">
-      {#each stems as stem}
-        {@const muted = params.stemsMuted[stem.id]}
-        {@const solo = params.stemsSolo[stem.id]}
-        {@const isSelected = selectedStem === stem.id}
-        <div class="stem" class:selected={isSelected}>
-          <button
-            type="button"
-            class="stem-switch"
-            class:muted
-            aria-pressed={!muted}
-            aria-label={`${stem.label} ${muted ? 'muted' : 'active'}`}
-            title={`${stem.label}: ${muted ? 'muted' : 'active'} · Shift+click to solo`}
-            onclick={(event) => handleStemClick(stem.id, event)}
-          >
-            <span class="pin" class:lit={!muted || solo} aria-hidden="true"></span>
-            <span class="stem-name">{stem.label}</span>
-            <span class="stem-state">{solo ? 'SOLO' : muted ? 'MUTE' : 'ON'}</span>
-          </button>
-
-          <button
-            type="button"
-            class="solo"
-            class:on={solo}
-            aria-pressed={solo}
-            aria-label={`Solo ${stem.label}`}
-            title={`Solo ${stem.label}`}
-            onclick={() => handleSolo(stem.id)}
-          >
-            SOLO
-          </button>
-        </div>
-      {/each}
-    </div>
+        <button
+          type="button"
+          class="solo"
+          class:on={solo}
+          aria-pressed={solo}
+          aria-label={`Solo ${stem.label}`}
+          title={`Solo ${stem.label}`}
+          onclick={() => handleSolo(stem.id)}
+        >
+          solo
+        </button>
+      </div>
+    {/each}
   </div>
 </section>
 
 <style>
   .strip {
     display: grid;
-    grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
-    gap: 12px;
-    padding: 8px 14px 9px;
-    border-radius: 4px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 48%),
-      var(--kt-aluminum);
-    color: var(--kt-charcoal);
-    font-family: var(--kt-font-mono);
-  }
-
-  .section {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .stems-section {
-    padding-left: 12px;
-    border-left: 1px solid var(--kt-hairline);
-    box-shadow: inset 1px 0 0 var(--kt-edge-light);
-  }
-
-  .section-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-
-  .micro-label,
-  .hint {
-    font-size: 8.5px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-
-  .micro-label {
-    color: rgb(28 28 30 / 0.54);
-  }
-
-  .hint {
-    overflow: hidden;
-    color: rgb(28 28 30 / 0.38);
-    font-size: 8px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-overflow: ellipsis;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+    gap: 20px;
+    padding: 12px 0;
+    border-top: 1px solid var(--kt-hairline);
+    border-bottom: 1px solid var(--kt-hairline);
+    color: var(--kt-ink);
+    font-family: var(--kt-font-sans);
   }
 
   .knobs {
@@ -229,162 +187,126 @@
     gap: 6px;
     justify-items: center;
     align-items: center;
-    flex: 1;
   }
 
   .stems {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    flex: 1;
+    gap: 10px;
+    padding-left: 18px;
+    border-left: 1px solid var(--kt-hairline);
   }
 
   .stem {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
-    padding: 3px;
-    border: 1px solid rgb(28 28 30 / 0.1);
-    border-radius: 3px;
-    background: rgb(28 28 30 / 0.03);
-    box-shadow: inset 0 1px 2px rgb(28 28 30 / 0.08);
-    transition: border-color 140ms var(--kt-ease-out);
   }
 
-  .stem.selected {
-    border-color: rgb(28 28 30 / 0.34);
-    background: rgb(28 28 30 / 0.055);
-  }
-
-  .stem-switch {
+  .stem-key {
     display: flex;
     flex: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
-    padding: 6px 4px;
-    border: 1px solid var(--kt-hairline);
-    border-radius: 2px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.44), transparent 58%),
-      var(--kt-aluminum);
-    color: var(--kt-charcoal);
+    min-height: 68px;
+    padding: 8px 2px;
+    border: 1px solid #d4d1c9;
+    border-radius: 8px;
+    background: var(--kt-key);
+    color: var(--kt-ink);
     cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark),
-      0 1px 1.5px rgb(28 28 30 / 0.12);
+    -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 3px 0 #d0cdc5;
     transition:
-      transform var(--kt-press-duration) var(--kt-ease-out),
-      background-color 140ms var(--kt-ease-out),
-      box-shadow var(--kt-press-duration) var(--kt-ease-out);
+      transform var(--kt-press-duration) var(--kt-press-ease),
+      box-shadow var(--kt-press-duration) var(--kt-press-ease),
+      border-color 150ms var(--kt-ease-out),
+      background-color 150ms var(--kt-ease-out);
   }
 
-  .stem-switch:active {
-    transform: translateY(1px) scale(0.98);
-    box-shadow: inset 0 2px 3px var(--kt-edge-dark);
+  .stem-key:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #d0cdc5;
   }
 
-  .stem-switch.muted {
-    background: rgb(28 28 30 / 0.045);
-    box-shadow: inset 0 1px 2px rgb(28 28 30 / 0.16);
+  .stem-key.selected {
+    border: 1.5px solid var(--kt-ink);
   }
 
-  .pin {
-    width: 16px;
-    height: 3.5px;
-    border-radius: 2px;
-    background: rgb(28 28 30 / 0.2);
-    box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.32);
-    transition:
-      background-color 140ms var(--kt-ease-out),
-      box-shadow 140ms var(--kt-ease-out);
+  .stem-key.muted {
+    background: #e6e4dd;
+    box-shadow: inset 0 1px 2px rgb(24 24 26 / 0.08);
   }
 
-  .pin.lit {
-    background: var(--kt-signal);
-    box-shadow:
-      0 0 6px rgb(255 77 0 / 0.72),
-      0 0 0 1px rgb(28 28 30 / 0.22);
+  .stem-led {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--stem-accent);
+    transition: background-color 150ms var(--kt-ease-out);
+  }
+
+  .stem-led.muted {
+    background: #cbc8bf;
   }
 
   .stem-name {
     overflow: hidden;
-    font-size: 9.5px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.02em;
     text-overflow: ellipsis;
-    text-transform: uppercase;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
-  .stem-state {
-    color: rgb(28 28 30 / 0.45);
-    font-size: 7.5px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: 0.12em;
-  }
-
-  .stem-switch.muted .stem-name {
-    color: rgb(28 28 30 / 0.36);
-  }
-
-  .stem-switch.muted .stem-state {
-    color: rgb(28 28 30 / 0.32);
+  .stem-key.muted .stem-name {
+    color: var(--kt-muted);
   }
 
   .solo {
-    height: 18px;
+    height: 24px;
     flex: none;
     padding: 0;
-    border: 1px solid var(--kt-hairline);
-    border-radius: 2px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.36), transparent 60%),
-      var(--kt-aluminum);
-    color: rgb(28 28 30 / 0.52);
-    font-family: var(--kt-font-mono);
-    font-size: 8px;
-    font-weight: 700;
+    border: 0;
+    border-radius: 5px;
+    background: var(--kt-well);
+    color: var(--kt-muted);
+    font-family: var(--kt-font-sans);
+    font-size: 11px;
+    font-weight: 600;
     line-height: 1;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
     cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 var(--kt-edge-light),
-      inset 0 -1px 0 var(--kt-edge-dark);
+    -webkit-tap-highlight-color: transparent;
     transition:
-      transform var(--kt-press-duration) var(--kt-ease-out),
-      background-color 140ms var(--kt-ease-out),
-      color 140ms var(--kt-ease-out);
+      background-color 150ms var(--kt-ease-out),
+      color 150ms var(--kt-ease-out);
   }
 
   .solo.on {
-    border-color: rgb(28 28 30 / 0.5);
     background: var(--kt-signal);
-    color: var(--kt-cream);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.28),
-      0 0 5px rgb(255 77 0 / 0.42);
+    color: #ffffff;
   }
 
   .solo:active {
-    transform: translateY(1px);
+    transform: translateY(1px) scale(0.97);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .stem-switch:not(.muted):hover {
+    .stem-key:not(.muted):hover {
       background: var(--kt-cream);
     }
 
     .solo:not(.on):hover {
-      background: var(--kt-cream);
-      color: var(--kt-charcoal);
+      color: var(--kt-ink);
     }
   }
 
@@ -393,20 +315,19 @@
       grid-template-columns: 1fr;
     }
 
-    .stems-section {
-      padding-top: 8px;
+    .stems {
+      padding-top: 12px;
       padding-left: 0;
       border-top: 1px solid var(--kt-hairline);
       border-left: 0;
-      box-shadow: inset 0 1px 0 var(--kt-edge-light);
     }
   }
 
-  @media (max-width: 460px) {
+  @media (max-width: 420px) {
     .knobs,
     .stems {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      row-gap: 8px;
+      row-gap: 10px;
     }
   }
 </style>
