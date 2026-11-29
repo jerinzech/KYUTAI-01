@@ -31,6 +31,12 @@
     'dub-keys': 'deep'
   };
 
+  const PRESET_PARAMS: Record<PresetId, { quantize: number; rvqCrush: number; space: number }> = {
+    'hum-bass': { quantize: 85, rvqCrush: 10, space: 28 },
+    'vox-chop': { quantize: 65, rvqCrush: 22, space: 35 },
+    'dub-keys': { quantize: 55, rvqCrush: 32, space: 68 }
+  };
+
   const LOOP_QUICK_RANGES: ReadonlyArray<{ label: string; start: number; end: number }> = [
     { label: 'all', start: 0, end: 64 },
     { label: '1', start: 0, end: 16 },
@@ -89,9 +95,9 @@
   let engineMode = $state<EngineMode>('local');
   let params = $state<SynthParams>({
     bpm: PRESETS[INITIAL_PRESET_ID].bpm,
-    quantize: 75,
-    rvqCrush: 0,
-    space: 30,
+    quantize: PRESET_PARAMS[INITIAL_PRESET_ID].quantize,
+    rvqCrush: PRESET_PARAMS[INITIAL_PRESET_ID].rvqCrush,
+    space: PRESET_PARAMS[INITIAL_PRESET_ID].space,
     metronome: false,
     stemsMuted: { bass: false, keys: false, vox: false, perc: false },
     stemsSolo: { bass: false, keys: false, vox: false, perc: false },
@@ -391,7 +397,16 @@
 
   function handleResetPreset(): void {
     const factory = PRESETS[activePresetId];
+    const defaults = PRESET_PARAMS[activePresetId];
+    params = {
+      ...params,
+      bpm: factory.bpm,
+      quantize: defaults.quantize,
+      rvqCrush: defaults.rvqCrush,
+      space: defaults.space
+    };
     applyActiveNotes(cloneNotes(factory.notes), true);
+    engine?.setParams(toEngineParams(params));
     handleSetLoopRange(0, 64);
     statusText = `RESET ${factory.code}: ${factory.name}`;
   }
@@ -566,7 +581,14 @@
     }
     activePresetId = presetId;
     const selected = patterns[presetId];
-    params = { ...params, bpm: selected.bpm };
+    const defaults = PRESET_PARAMS[presetId];
+    params = {
+      ...params,
+      bpm: selected.bpm,
+      quantize: defaults.quantize,
+      rvqCrush: defaults.rvqCrush,
+      space: defaults.space
+    };
     voxPhrase = selected.voxPhrase;
     loopStartStep = 0;
     loopEndStep = 64;
@@ -576,6 +598,10 @@
       engine.loadPreset(selected);
       engine.setParams(toEngineParams(params));
       engine.setLoopRange(0, 64);
+      if (!isPlaying) {
+        engine.seekToStep(0);
+        telemetry = { ...telemetry, activeStep: 0, activeBar: 0 };
+      }
     }
 
     statusText = `PRESET ${selected.code}: ${selected.name}`;
