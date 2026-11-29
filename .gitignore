@@ -9,3 +9,4 @@ dist
 *.log
 bun.lockb
 APPLICATION_GUIDE.md
+.wrangler
